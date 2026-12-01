@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.library'
+}
+
+group 'com.flutter_rust_bridge.rust_lib_riftborn'
+version '1.0'
+
+android {
+    namespace 'com.flutter_rust_bridge.rust_lib_riftborn'
+    compileSdk project(':app').android.compileSdk
+    ndkVersion project(':app').android.ndkVersion
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        minSdk project(':app').android.defaultConfig.minSdkVersion.apiLevel
+    }
+}
+
+apply from: "../cargokit/gradle/plugin.gradle"
+cargokit {
+    manifestDir = "../../rust"
+    libname = "rust_lib_riftborn"
+}
