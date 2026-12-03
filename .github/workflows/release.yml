@@ -60,15 +60,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools platforms;android-36 build-tools;${{ env.ANDROID_BUILD_TOOLS }} ndk;${{ env.ANDROID_NDK }}
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Install Android build dependencies
-        run: |
-          sdkmanager 'platforms;android-36' "build-tools;$ANDROID_BUILD_TOOLS" "ndk;$ANDROID_NDK"
-          rustup target add aarch64-linux-android x86_64-linux-android
+      - name: Install Android Rust targets
+        run: rustup target add aarch64-linux-android x86_64-linux-android
       - name: Analyze Flutter
         run: |
           flutter pub get
