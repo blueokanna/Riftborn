@@ -1,6 +1,13 @@
 # 隙生 · 裂门之下
 
-默认模式是单人矿井远征。选择「裂门工」或「闸门卫」和一个折返模组，沿分岔路线下行七层，击败井底的无面督工。
+Windows x64 发布版只需双击 `build/releases/4.0.0/riftborn.exe`。可把这个文件单独复制到任意可访问的目录。程序启动时在系统临时目录展开 Flutter、Rust 和音画资源，正常退出时清理。游戏进度保存在 Windows 用户目录。
+
+## 无尽下潜
+
+- 从主菜单选择「无尽下潜」，带着牌组、遗物和折返模组连续穿过新的五层井区。路线、地形和敌阵由种子生成。每区的司闸掉落强化卡，并在进入下一井区时恢复 12 点生命。牌组达到 18 张后，奖励可替换已有牌。
+- 熔脉对标记格上的敌人造成 4 点伤害，逆流把敌人向入口牵引 1 格，鸣晶清除护甲并造成 2 点伤害和破绽。地面标记在每轮开始时预告，都在敌方行动之后结算。
+- 主动触发裂门两次可蓄满过载。按 `Q` 或点击「过载」预演，再确认引爆。两端及上下左右相邻格内的敌人各受 6 点伤害，随后拆除裂门。可以保留充能到下一回合。
+- 模式有独立自动存档，可从标题画面继续。旧七层远征、每日轮值和战术演练也可从主菜单进入。
 
 ## 裂门远征
 
@@ -12,7 +19,7 @@
 - 「每日轮值」每天按 UTC 更新装备、模组和游戏种子，使用独立存档。当天可以继续进度或查看结算。
 - 「战术演练」提供双门导流、横波双击、壁垒挡击和裂门对撞四个固定残局，可以立即重试，与远征和每日轮值的进度分开。
 
-Windows x64 从 `build/windows/x64/runner/Release/` 启动 `riftborn.exe`。同目录的 DLL 和 `data` 是游戏运行所需文件。主菜单右上角可打开「显示与渲染」或切换声音。
+主菜单右上角可打开「显示与渲染」或切换声音。
 
 3.2.1 的 Windows ZIP 和 Android 测试 APK 位于 `build/releases/3.2.1/`。Windows ZIP 解压后打开 `riftborn.exe`。Android 手机通常使用 ARM64 APK。
 
@@ -58,17 +65,19 @@ Windows x64 从 `build/windows/x64/runner/Release/` 启动 `riftborn.exe`。同�
 
 ```sh
 flutter pub get
-flutter build windows --release
+python tool/build_portable.py
 rustup target add aarch64-linux-android x86_64-linux-android
 flutter build apk --release --target-platform android-arm64,android-x64 --split-per-abi
 ```
 
-Windows 手动构建的入口在 `build/windows/x64/runner/Release/`，运行时应保留其中的 DLL 和 `data`。Android APK 默认用本地调试证书签名，配置 `RIFTBORN_KEYSTORE`、`RIFTBORN_STORE_PASSWORD`、`RIFTBORN_KEY_ALIAS`、`RIFTBORN_KEY_PASSWORD` 可接入自己的发布证书。iOS 和 macOS 的原生构建需要 Xcode 与对应的 Apple SDK。
+Windows 构建脚本将 Flutter 的发布产物和 Visual C++ 运行库打进 `build/releases/<版本>/riftborn.exe`。开发时可继续用 Flutter 自带的 Windows 运行和调试命令。Android APK 默认用本地调试证书签名，配置 `RIFTBORN_KEYSTORE`、`RIFTBORN_STORE_PASSWORD`、`RIFTBORN_KEY_ALIAS`、`RIFTBORN_KEY_PASSWORD` 可接入自己的发布证书。iOS 和 macOS 的原生构建需要 Xcode 与对应的 Apple SDK。
+
+GitHub Actions 构建 Windows x64 单文件 EXE 和 Android ARM64／x86_64 通用 APK。在默认分支手动运行并勾选 `publish`，两项构建通过后会创建与 `pubspec.yaml` 版本匹配的 `v<版本>` 标签和 GitHub Release。推送匹配版本的标签也可触发发布。Android 正式发布使用仓库 Actions Secrets 中的 `RIFTBORN_KEYSTORE_BASE64`、`RIFTBORN_STORE_PASSWORD`、`RIFTBORN_KEY_ALIAS` 和 `RIFTBORN_KEY_PASSWORD`。
 
 ## 源码与验证
 
 - `rust/src/api/descent.rs` 管理路线、卡牌结算、推拉与导流、环境伤害和预演。`lib/descent/` 用同一套规则驱动界面、移动轨迹和确定性存档。
-- `tool/descent_art.py` 定义矿井、轨道、六种敌人和三张新牌面。用 `blender -b --python tool/descent_art.py -- render-output` 渲染，再运行 `python tool/export_descent_art.py render-output` 导出 WebP。`python tool/descent_audio.py` 生成矿井环境声和战斗音效。
+- `tool/descent_art.py` 定义矿井、轨道、六种敌人和三张新牌面。用 `blender -b --python tool/descent_art.py -- render-output` 渲染，再运行 `python tool/export_descent_art.py render-output` 导出 WebP。`python tool/descent_lighting.py` 用 Pillow 和 NumPy 合成主菜单和四套战斗底图。`python tool/descent_audio.py` 生成 48 kHz、24 位立体声环境声与战斗音效。
 - `rust/src/api/battle.rs` 管理裂纹、回合、牌效、预演和远征。`battle/catalog.rs` 定义卡表，`battle/ai.rs` 搜索敌方走法。Flutter 通过类型化桥接调用同一套规则。
 - `lib/battle/match.dart` 处理本地对局和动作日志。`lan_match.dart` 与 `lan_wire.dart` 维护双机连接、合法性校验及状态同步。`table.dart` 与 `fracture_field.dart` 按 Rust 返回的触点驱动飞牌、轨迹、撞击、回弹与扣血。连发的双机动作按顺序播放，轨道底图独立缓存。
 - `tool/expedition_art.py` 定义大厅、四处战场、18 张牌的模型与材质。用 `blender -b --python tool/expedition_art.py -- render-output` 渲染，再运行 `python tool/export_expedition_art.py render-output` 将图像导出到 `assets/expedition/`。工具需要 Blender 4.5 和 Pillow。`tool/print_art.py` 对应旧版线描与应用图标。

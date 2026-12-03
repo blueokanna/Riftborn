@@ -1,95 +1,125 @@
-"""Synthesize the mine's ambient loop and action sounds as bundled PCM WAVs."""
+"""Render Riftborn's loop and action voices as lossless stereo PCM."""
 
-from array import array
 from math import cos, exp, pi, sin, tanh
 from pathlib import Path
 from random import Random
 import wave
 
 
-OUTPUT = Path(__file__).resolve().parents[1] / 'assets' / 'descent' / 'audio'
-RATE = 24000
+OUTPUT = Path(__file__).resolve().parents[1] / 'assets/descent/audio'
+RATE = 48_000
+LOOP = 32
 TAU = 2 * pi
-random = Random(818)
+RNG = Random(818)
+DUST = [(RNG.uniform(350, 6200), RNG.random() * TAU) for _ in range(11)]
+CHORDS = ((36.71, 55.00, 73.42), (41.20, 61.74, 82.41),
+          (38.89, 58.27, 77.78), (32.70, 49.00, 73.42))
+SIGNALS = ((1.25, 220, -.7), (5.5, 329, .4), (11.2, 191, .7),
+           (16.7, 165, -.8), (21.7, 273, -.3), (27.3, 247, .7))
 
 
-def export(name, seconds, signal, channels=1):
-    samples = array('h')
+def tone(pitch, t, phase=0):
+    return sin(TAU * pitch * t + phase)
+
+
+def envelope(t, attack, decay):
+    return min(1, max(0, t) / attack) * exp(-max(0, t) * decay)
+
+
+def metal(t, root, side):
+    return (tone(root, t, side * .12) + .36 * tone(root * 2.71, t, side * .38)
+            + .15 * tone(root * 4.13, t, -side * .5))
+
+
+def dust(t, side):
+    return sum(tone(f, t, phase + side * .13) for f, phase in DUST) / 4
+
+
+def ambience(t, side):
+    elapsed = t % 8
+    bar = int(t / 8)
+    blend = (1 - cos(pi * min(1, elapsed / 3.2))) / 2
+    drone = 0
+    for index, (older, next_) in enumerate(zip(CHORDS[bar - 1], CHORDS[bar])):
+        phase = side * (.18 + index * .32) + .25 * tone(7 / LOOP, t)
+        before = round(older * LOOP) / LOOP
+        after = round(next_ * LOOP) / LOOP
+        weight = .084 / (1 + index * .35)
+        for f, level in ((before, 1 - blend), (after, blend)):
+            drone += weight * level * (tone(f, t, phase) + .20 * tone(f * 3, t, -phase))
+    stone = 0
+    for beat, pitch, pan in SIGNALS:
+        d = (t - beat) % LOOP
+        if d < 4:
+            tail = (1 - cos(pi * min(1, (4 - d) * 2))) / 2
+            stone += .105 * (1 + side * pan * .55) * envelope(d, .065, 1.7) * tail * metal(d, pitch, side)
+    vent = (tone(26.25, t, .46 * tone(9 / LOOP, t, side))
+            * (.65 + .35 * tone(5 / LOOP, t)))
+    return drone + stone + .045 * vent
+
+
+def gate(t, side):
+    strike = .42 * envelope(t, .006, 12) * metal(t, 268, side)
+    sweep = tone(1, 89 * t + 330 * t * t, side * .18)
+    return strike + .28 * envelope(t, .019, 6) * sweep + .09 * envelope(t, .009, 23) * dust(t, side)
+
+
+def warp(t, side):
+    pull = .43 * envelope(t, .015, 6) * tone(1, 318 * t - 166 * t * t, side * .55)
+    d = t - .10 + side * .016
+    snap = .34 * envelope(d, .008, 8.5) * metal(d, 165, side)
+    return pull + snap + .19 * envelope(t, .025, 9) * dust(t, side)
+
+
+def contact(t, side):
+    shove = tone(1, 38 * t + 2.0 * (1 - exp(-35 * t)))
+    return (.56 * envelope(t, .003, 21) * shove + .32 * envelope(t, .004, 28) * dust(t, side)
+            + .22 * envelope(t, .006, 16) * metal(t, 211, side))
+
+
+def foldback(t, side):
+    pull = .44 * envelope(t, .026, 8) * tone(1, 227 * t - 119 * t * t, side * .47)
+    d = t - .13
+    return pull + .37 * envelope(d, .022, 7) * metal(d, 347, -side)
+
+
+def overload(t, side):
+    first = .48 * envelope(t, .008, 7.5) * tone(1, 52 * t + 1.5 * (1 - exp(-38 * t)))
+    second = t - .093
+    blast = .54 * envelope(second, .009, 7) * tone(1, 38 * second + 1.9 * (1 - exp(-18 * max(0, second))))
+    fracture = .28 * envelope(second, .012, 9) * dust(second, -side)
+    tail = .28 * envelope(t, .07, 4.1) * metal(t, 113, side)
+    return first + blast + fracture + tail
+
+
+def end_turn(t, side):
+    return .40 * envelope(t, .016, 12) * metal(t, 142, side)
+
+
+def reward(t, side):
+    return sum(.28 * (1 + pan * side) * envelope(t - delay, .03, 4) * metal(t - delay, pitch, side)
+               for delay, pitch, pan in ((0, 164.81, -.4), (.13, 246.94, .35), (.25, 329.63, -.1)))
+
+
+def export(name, seconds, signal, looping=False):
+    samples = bytearray()
     for index in range(round(seconds * RATE)):
         t = index / RATE
-        for channel in range(channels):
-            samples.append(round(tanh(signal(t, channel)) * 32760))
+        tail = 1 if looping else min(1, (seconds - t) / .07)
+        for side in (-1, 1):
+            sample = round(tanh(signal(t, side)) * tail * 8_388_607)
+            samples.extend(sample.to_bytes(3, 'little', signed=True))
     with wave.open(str(OUTPUT / f'{name}.wav'), 'wb') as stream:
-        stream.setparams((channels, 2, RATE, 0, 'NONE', 'not compressed'))
-        stream.writeframes(samples.tobytes())
+        stream.setparams((2, 3, RATE, 0, 'NONE', 'not compressed'))
+        stream.writeframes(samples)
 
 
-def bow(t, pitch, phase):
-    f = TAU * pitch * t + phase + .52 * sin(TAU * .243 * t)
-    return sin(f) + .26 * sin(2 * f + .8) + .15 * sin(3 * f + .2)
-
-
-def ambience(t, channel):
-    chord_length = 7.2
-    chords = ((41.20, 61.74, 82.41), (38.89, 58.27, 92.50),
-              (36.71, 55.00, 73.42), (38.89, 58.27, 77.78))
-    elapsed = t % chord_length
-    bar = int(t / chord_length) % 4
-    blend = (1 - cos(pi * min(1, elapsed / 2))) / 2
-    side = -1 if channel == 0 else 1
-    drone = 0
-    for note in range(3):
-        phase = side * (.08 + note * .21)
-        drone += (.067 - note * .016) * (
-            bow(t, chords[bar - 1][note], phase) * (1 - blend)
-            + bow(t, chords[bar][note], phase) * blend
-        )
-    knocks = 0
-    for beat, pitch, pan in ((1.15, 191, -.4), (4.28, 138, .2), (10.88, 173, .7),
-                             (15.05, 162, -.7), (20.17, 212, .4), (25.30, 129, -.2)):
-        d = t - beat
-        if 0 < d < 3:
-            envelope = min(1, 45*d) * exp(-2.0*d)
-            knocks += .093 * (1+side*pan/2) * envelope * (sin(TAU*pitch*d) + .35*sin(TAU*pitch*2.73*d))
-    fan = .056 * sin(TAU * 26.4 * t + .48 * cos(t * 1.3)) * (.57 + .42*cos(TAU*.27*t))
-    fade = min(1, t / .45, (28.8 - t) / .80)
-    return (drone + knocks + fan) * fade
-
-
-def portal(t, _):
-    envelope = min(1, t * 55) * exp(-6.7 * t)
-    ripple = 101*t + 88*t*t + 3.1*sin(t * 11)
-    return .49 * envelope * (sin(TAU * ripple) + .27 * sin(TAU * ripple * 1.5))
-
-
-def contact(t, _):
-    noise = random.uniform(-1, 1)
-    return .39 * (exp(-52*t) * noise + exp(-17*t) * sin(TAU*(64*t + 2*(1-exp(-30*t)))))
-
-
-def foldback(t, channel):
-    side = -1 if channel == 0 else 1
-    reveal = min(1, 55 * t) * exp(-8 * t)
-    signal = sin(TAU * (230 * t - 156 * t * t) + side * .28)
-    release = max(0, t - .13)
-    strike = min(1, 100 * release) * exp(-9 * release)
-    ring = sin(TAU * 347 * release) + .38 * sin(TAU * 552 * release + side * .33)
-    return .25 * reveal * signal + .28 * strike * ring
-
-
-def end_turn(t, _):
-    return .27 * min(1, 75*t) * exp(-10.2*t) * (sin(TAU*(118*t-49*t*t)) + .31 * sin(TAU*213*t))
-
-
-def reward(t, _):
-    return sum(.21 * min(1, 45*d) * exp(-4.8*d) * sin(TAU*pitch*d)
-               for delay, pitch in ((0, 164.81), (.11, 246.94), (.24, 329.63)) if (d := t-delay) > 0)
-
-
-OUTPUT.mkdir(parents=True, exist_ok=True)
-export('shaft-loop', 28.8, ambience, channels=2)
-export('gate', .53, portal)
-export('echo', .64, foldback, channels=2)
-export('impact', .30, contact)
-export('turn', .41, end_turn)
-export('reward', .95, reward)
+if __name__ == '__main__':
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    export('shaft-loop', LOOP, ambience, looping=True)
+    for name, seconds, signal in (
+        ('gate', .66, gate), ('warp', .68, warp), ('impact', .37, contact),
+        ('echo', .8, foldback), ('overload', 1.35, overload),
+        ('turn', .43, end_turn), ('reward', 1.34, reward),
+    ):
+        export(name, seconds, signal)

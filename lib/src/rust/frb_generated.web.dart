@@ -157,7 +157,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  Descent
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    dynamic raw,
+  );
+
+  @protected
   BattleView dco_decode_box_autoadd_battle_view(dynamic raw);
+
+  @protected
+  DescentCheckpoint dco_decode_box_autoadd_descent_checkpoint(dynamic raw);
 
   @protected
   DescentView dco_decode_box_autoadd_descent_view(dynamic raw);
@@ -173,6 +182,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DescentCard dco_decode_descent_card(dynamic raw);
+
+  @protected
+  DescentCheckpoint dco_decode_descent_checkpoint(dynamic raw);
 
   @protected
   DescentCommand dco_decode_descent_command(dynamic raw);
@@ -200,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DescentTarget dco_decode_descent_target(dynamic raw);
+
+  @protected
+  DescentTerrain dco_decode_descent_terrain(dynamic raw);
 
   @protected
   DescentView dco_decode_descent_view(dynamic raw);
@@ -284,6 +299,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Move dco_decode_move(dynamic raw);
+
+  @protected
+  Descent?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    dynamic raw,
+  );
 
   @protected
   BattleView? dco_decode_opt_box_autoadd_battle_view(dynamic raw);
@@ -445,7 +466,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  Descent
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BattleView sse_decode_box_autoadd_battle_view(SseDeserializer deserializer);
+
+  @protected
+  DescentCheckpoint sse_decode_box_autoadd_descent_checkpoint(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DescentView sse_decode_box_autoadd_descent_view(SseDeserializer deserializer);
@@ -463,6 +495,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DescentCard sse_decode_descent_card(SseDeserializer deserializer);
+
+  @protected
+  DescentCheckpoint sse_decode_descent_checkpoint(SseDeserializer deserializer);
 
   @protected
   DescentCommand sse_decode_descent_command(SseDeserializer deserializer);
@@ -490,6 +525,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DescentTarget sse_decode_descent_target(SseDeserializer deserializer);
+
+  @protected
+  DescentTerrain sse_decode_descent_terrain(SseDeserializer deserializer);
 
   @protected
   DescentView sse_decode_descent_view(SseDeserializer deserializer);
@@ -578,6 +616,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Move sse_decode_move(SseDeserializer deserializer);
+
+  @protected
+  Descent?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BattleView? sse_decode_opt_box_autoadd_battle_view(
@@ -761,8 +805,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    Descent self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_battle_view(
     BattleView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_descent_checkpoint(
+    DescentCheckpoint self,
     SseSerializer serializer,
   );
 
@@ -786,6 +843,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_descent_card(DescentCard self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_descent_checkpoint(
+    DescentCheckpoint self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_descent_command(
@@ -816,6 +879,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_descent_target(DescentTarget self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_descent_terrain(
+    DescentTerrain self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_descent_view(DescentView self, SseSerializer serializer);
@@ -933,6 +1002,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_move(Move self, SseSerializer serializer);
+
+  @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    Descent? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_battle_view(

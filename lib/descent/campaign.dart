@@ -7,12 +7,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../src/rust/api/descent.dart';
 
 const noCell = 255;
+const endlessDeckLimit = 18;
+
+extension DescentProgress on DescentView {
+  bool get endless => sector != 0;
+  int get sectorRows => route.length ~/ 3;
+  int get depth => (endless ? (sector - 1) * sectorRows : 0) + row + 1;
+  String get depthLabel => endless ? '深度 $depth' : '深度 $depth / $sectorRows';
+}
 
 class DescentArchive {
-  DescentArchive(this.store, {this.storageKey = key});
+  DescentArchive(this.store, {this.storageKey = key, this.endless = false});
 
   final SharedPreferencesAsync store;
   final String storageKey;
+  final bool endless;
   Future<void> _pending = Future.value();
   static const key = 'riftborn.descent.v1.run';
 
@@ -21,28 +30,53 @@ class DescentArchive {
     final raw = await store.getString(storageKey);
     if (raw == null) return null;
     final decoded = jsonDecode(raw);
-    final (seed, kit, log, echo) = switch (decoded) {
-      [int seed, int kit, List<Object?> log] => (seed, kit, log, 0),
-      [int seed, int kit, List<Object?> log, int echo] => (
+    final (seed, kit, log, echo, start) = switch (decoded) {
+      [int seed, int kit, List<Object?> log] when !endless => (
+        seed,
+        kit,
+        log,
+        0,
+        null,
+      ),
+      [int seed, int kit, List<Object?> log, int echo] when !endless => (
         seed,
         kit,
         log,
         echo,
+        null,
       ),
+      [
+        'endless-v1',
+        int seed,
+        int kit,
+        List<Object?> log,
+        int echo,
+        Object? start,
+      ]
+          when endless =>
+        (seed, kit, log, echo, start),
       _ => throw const FormatException('远征存档无效'),
     };
     if (seed >= 0 &&
         seed <= 0xffffffff &&
         kit >= 0 &&
         kit < 2 &&
-        log.length <= 65535 &&
+        (endless || log.length <= 65535) &&
         echo >= 0 &&
         echo < DescentEcho.values.length) {
-      final engine = newDescentWithEcho(
-        seed: seed,
-        kit: kit,
-        echo: DescentEcho.values[echo],
-      );
+      final module = DescentEcho.values[echo];
+      final checkpoint = _checkpoint(start);
+      final engine = checkpoint != null
+          ? restoreEndlessDescent(
+              seed: seed,
+              kit: kit,
+              echo: module,
+              checkpoint: checkpoint,
+            )
+          : endless
+          ? newEndlessDescent(seed: seed, kit: kit, echo: module)
+          : newDescentWithEcho(seed: seed, kit: kit, echo: module);
+      if (engine == null) throw const FormatException('区域存档无效');
       final moves = <List<int>>[];
       try {
         for (final item in log) {
@@ -64,7 +98,7 @@ class DescentArchive {
           }
           throw const FormatException('远征动作无效');
         }
-        return Campaign._(this, engine, moves);
+        return Campaign._(this, engine, moves, checkpoint: checkpoint);
       } catch (_) {
         engine.dispose();
         rethrow;
@@ -78,14 +112,13 @@ class DescentArchive {
     int? seed,
     DescentEcho echo = DescentEcho.sweep,
   }) async {
-    final engine = newDescentWithEcho(
-      seed: seed ?? Random.secure().nextInt(1 << 32),
-      kit: kit,
-      echo: echo,
-    );
+    final runSeed = seed ?? Random.secure().nextInt(1 << 32);
+    final engine = endless
+        ? newEndlessDescent(seed: runSeed, kit: kit, echo: echo)
+        : newDescentWithEcho(seed: runSeed, kit: kit, echo: echo);
     final campaign = Campaign._(this, engine, []);
     try {
-      await _write(campaign.view, const []);
+      await _write(campaign.view, const [], null);
       return campaign;
     } catch (_) {
       campaign.dispose();
@@ -93,8 +126,68 @@ class DescentArchive {
     }
   }
 
-  Future<void> _write(DescentView view, List<List<int>> moves) {
-    final data = jsonEncode([view.seed, view.kit, moves, view.echo.index]);
+  DescentCheckpoint? _checkpoint(Object? raw) {
+    if (raw == null) return null;
+    bool uint32(int value) => value >= 0 && value <= 0xffffffff;
+    bool bytes(List<Object?> items) =>
+        items.every((value) => value is int && value >= 0 && value <= 255);
+    if (raw
+        case [
+          int sector,
+          int hp,
+          List<Object?> deck,
+          List<Object?> relics,
+          int wins,
+          int uses,
+        ]
+        when uint32(sector) &&
+            hp > 0 &&
+            hp <= 42 &&
+            deck.length <= endlessDeckLimit &&
+            bytes(deck) &&
+            relics.length <= 6 &&
+            bytes(relics) &&
+            uint32(wins) &&
+            uint32(uses)) {
+      return DescentCheckpoint(
+        sector: sector,
+        hp: hp,
+        deck: Uint8List.fromList(deck.cast<int>()),
+        relics: Uint8List.fromList(relics.cast<int>()),
+        wins: wins,
+        echoUses: uses,
+      );
+    }
+    throw const FormatException('区域存档无效');
+  }
+
+  Future<void> _write(
+    DescentView view,
+    List<List<int>> moves,
+    DescentCheckpoint? start,
+  ) {
+    final data = jsonEncode(
+      endless
+          ? [
+              'endless-v1',
+              view.seed,
+              view.kit,
+              moves,
+              view.echo.index,
+              if (start == null)
+                null
+              else
+                [
+                  start.sector,
+                  start.hp,
+                  start.deck,
+                  start.relics,
+                  start.wins,
+                  start.echoUses,
+                ],
+            ]
+          : [view.seed, view.kit, moves, view.echo.index],
+    );
     final result = _pending.then((_) => store.setString(storageKey, data));
     _pending = result.catchError((Object _) {});
     return result;
@@ -102,8 +195,13 @@ class DescentArchive {
 }
 
 class Campaign extends ChangeNotifier {
-  Campaign._(this._archive, this._engine, this._moves, {this.drill})
-    : view = _engine.snapshot();
+  Campaign._(
+    this._archive,
+    this._engine,
+    this._moves, {
+    this.drill,
+    this._checkpoint,
+  }) : view = _engine.snapshot();
 
   factory Campaign.practice(TacticalDrill drill) =>
       Campaign._(null, newDescentDrill(drill: drill.index), [], drill: drill);
@@ -112,6 +210,7 @@ class Campaign extends ChangeNotifier {
   final Descent _engine;
   final List<List<int>> _moves;
   final TacticalDrill? drill;
+  DescentCheckpoint? _checkpoint;
   final _forecasts = <(DescentCommand, int, int), DescentView?>{};
   final _responses = <(DescentCommand, int, int), DescentView?>{};
   DescentView view;
@@ -157,11 +256,24 @@ class Campaign extends ChangeNotifier {
         !_engine.apply(command: command, argument: argument, target: target)) {
       return false;
     }
+    final before = view;
     view = _engine.snapshot();
     _forecasts.clear();
     _responses.clear();
     if (_archive != null) {
-      _moves.add([command.index, argument, target]);
+      if (view.sector != before.sector) {
+        _checkpoint = DescentCheckpoint(
+          sector: view.sector,
+          hp: view.hp,
+          deck: view.deck,
+          relics: view.relics,
+          wins: view.wins,
+          echoUses: view.echoUses,
+        );
+        _moves.clear();
+      } else {
+        _moves.add([command.index, argument, target]);
+      }
       save();
     }
     notifyListeners();
@@ -173,7 +285,7 @@ class Campaign extends ChangeNotifier {
     if (archive == null) return;
     final write = ++_lastWrite;
     archive
-        ._write(view, _moves)
+        ._write(view, _moves, _checkpoint)
         .then(
           (_) => _saveStatus(write, false),
           onError: (Object error) {

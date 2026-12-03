@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2006793596;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -646841705;
 
 // Section: executor
 
@@ -1317,6 +1317,40 @@ fn wire__crate__api__descent__new_descent_with_echo_impl(
         },
     )
 }
+fn wire__crate__api__descent__new_endless_descent_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "new_endless_descent",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_seed = <u32>::sse_decode(&mut deserializer);
+            let api_kit = <u8>::sse_decode(&mut deserializer);
+            let api_echo = <crate::api::descent::DescentEcho>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Result::<_, ()>::Ok(crate::api::descent::new_endless_descent(
+                    api_seed, api_kit, api_echo,
+                ))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__local_identity__new_local_identity_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1376,6 +1410,45 @@ fn wire__crate__api__battle__new_rift_battle_impl(
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Result::<_, ()>::Ok(crate::api::battle::new_rift_battle(
                     api_solo, api_deck_a, api_deck_b, api_seed,
+                ))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__descent__restore_endless_descent_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "restore_endless_descent",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_seed = <u32>::sse_decode(&mut deserializer);
+            let api_kit = <u8>::sse_decode(&mut deserializer);
+            let api_echo = <crate::api::descent::DescentEcho>::sse_decode(&mut deserializer);
+            let api_checkpoint =
+                <crate::api::descent::DescentCheckpoint>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Result::<_, ()>::Ok(crate::api::descent::restore_endless_descent(
+                    api_seed,
+                    api_kit,
+                    api_echo,
+                    api_checkpoint,
                 ))?;
                 Ok(output_ok)
             })())
@@ -1720,6 +1793,26 @@ impl SseDecode for crate::api::descent::DescentCard {
     }
 }
 
+impl SseDecode for crate::api::descent::DescentCheckpoint {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sector = <u32>::sse_decode(deserializer);
+        let mut var_hp = <u8>::sse_decode(deserializer);
+        let mut var_deck = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_relics = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_wins = <u32>::sse_decode(deserializer);
+        let mut var_echoUses = <u32>::sse_decode(deserializer);
+        return crate::api::descent::DescentCheckpoint {
+            sector: var_sector,
+            hp: var_hp,
+            deck: var_deck,
+            relics: var_relics,
+            wins: var_wins,
+            echo_uses: var_echoUses,
+        };
+    }
+}
+
 impl SseDecode for crate::api::descent::DescentCommand {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1735,6 +1828,7 @@ impl SseDecode for crate::api::descent::DescentCommand {
             7 => crate::api::descent::DescentCommand::Remove,
             8 => crate::api::descent::DescentCommand::Hold,
             9 => crate::api::descent::DescentCommand::Echo,
+            10 => crate::api::descent::DescentCommand::Overload,
             _ => unreachable!("Invalid variant for DescentCommand: {}", inner),
         };
     }
@@ -1874,13 +1968,28 @@ impl SseDecode for crate::api::descent::DescentTarget {
     }
 }
 
+impl SseDecode for crate::api::descent::DescentTerrain {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::descent::DescentTerrain::Plain,
+            1 => crate::api::descent::DescentTerrain::Furnace,
+            2 => crate::api::descent::DescentTerrain::Current,
+            3 => crate::api::descent::DescentTerrain::Crystal,
+            _ => unreachable!("Invalid variant for DescentTerrain: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::descent::DescentView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_phase = <crate::api::descent::DescentPhase>::sse_decode(deserializer);
         let mut var_seed = <u32>::sse_decode(deserializer);
         let mut var_kit = <u8>::sse_decode(deserializer);
-        let mut var_revision = <u16>::sse_decode(deserializer);
+        let mut var_revision = <u32>::sse_decode(deserializer);
+        let mut var_sector = <u32>::sse_decode(deserializer);
         let mut var_row = <u8>::sse_decode(deserializer);
         let mut var_route = <Vec<crate::api::descent::DescentNode>>::sse_decode(deserializer);
         let mut var_routeNames = <Vec<String>>::sse_decode(deserializer);
@@ -1900,22 +2009,25 @@ impl SseDecode for crate::api::descent::DescentView {
         let mut var_gateA = <u8>::sse_decode(deserializer);
         let mut var_gateB = <u8>::sse_decode(deserializer);
         let mut var_vents = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_terrain = <crate::api::descent::DescentTerrain>::sse_decode(deserializer);
+        let mut var_charge = <u8>::sse_decode(deserializer);
         let mut var_refund = <bool>::sse_decode(deserializer);
         let mut var_echo = <crate::api::descent::DescentEcho>::sse_decode(deserializer);
         let mut var_echoEnemy = <u8>::sse_decode(deserializer);
         let mut var_echoCell = <u8>::sse_decode(deserializer);
         let mut var_echoSpent = <bool>::sse_decode(deserializer);
-        let mut var_echoUses = <u16>::sse_decode(deserializer);
+        let mut var_echoUses = <u32>::sse_decode(deserializer);
         let mut var_enemies = <Vec<crate::api::descent::DescentEnemy>>::sse_decode(deserializer);
         let mut var_steps = <Vec<crate::api::descent::DescentStep>>::sse_decode(deserializer);
         let mut var_events = <Vec<String>>::sse_decode(deserializer);
         let mut var_wave = <String>::sse_decode(deserializer);
-        let mut var_wins = <u8>::sse_decode(deserializer);
+        let mut var_wins = <u32>::sse_decode(deserializer);
         return crate::api::descent::DescentView {
             phase: var_phase,
             seed: var_seed,
             kit: var_kit,
             revision: var_revision,
+            sector: var_sector,
             row: var_row,
             route: var_route,
             route_names: var_routeNames,
@@ -1935,6 +2047,8 @@ impl SseDecode for crate::api::descent::DescentView {
             gate_a: var_gateA,
             gate_b: var_gateB,
             vents: var_vents,
+            terrain: var_terrain,
+            charge: var_charge,
             refund: var_refund,
             echo: var_echo,
             echo_enemy: var_echoEnemy,
@@ -2305,6 +2419,17 @@ impl SseDecode for crate::api::game::Move {
     }
 }
 
+impl SseDecode for Option<Descent> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Descent>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::battle::BattleView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2538,13 +2663,15 @@ fn pde_ffi_dispatcher_sync_impl(
         27 => wire__crate__api__descent__new_descent_impl(ptr, rust_vec_len, data_len),
         28 => wire__crate__api__descent__new_descent_drill_impl(ptr, rust_vec_len, data_len),
         29 => wire__crate__api__descent__new_descent_with_echo_impl(ptr, rust_vec_len, data_len),
-        30 => {
+        30 => wire__crate__api__descent__new_endless_descent_impl(ptr, rust_vec_len, data_len),
+        31 => {
             wire__crate__api__local_identity__new_local_identity_impl(ptr, rust_vec_len, data_len)
         }
-        31 => wire__crate__api__battle__new_rift_battle_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__duel__start_duel_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__game__start_match_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__game__templates_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__battle__new_rift_battle_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__descent__restore_endless_descent_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__duel__start_duel_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__game__start_match_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__game__templates_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2765,6 +2892,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::descent::DescentCard>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentCheckpoint {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sector.into_into_dart().into_dart(),
+            self.hp.into_into_dart().into_dart(),
+            self.deck.into_into_dart().into_dart(),
+            self.relics.into_into_dart().into_dart(),
+            self.wins.into_into_dart().into_dart(),
+            self.echo_uses.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::descent::DescentCheckpoint
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::descent::DescentCheckpoint>
+    for crate::api::descent::DescentCheckpoint
+{
+    fn into_into_dart(self) -> crate::api::descent::DescentCheckpoint {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentCommand {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -2778,6 +2930,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentCommand {
             Self::Remove => 7.into_dart(),
             Self::Hold => 8.into_dart(),
             Self::Echo => 9.into_dart(),
+            Self::Overload => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2988,6 +3141,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::descent::DescentTarget>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentTerrain {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Plain => 0.into_dart(),
+            Self::Furnace => 1.into_dart(),
+            Self::Current => 2.into_dart(),
+            Self::Crystal => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::descent::DescentTerrain
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::descent::DescentTerrain>
+    for crate::api::descent::DescentTerrain
+{
+    fn into_into_dart(self) -> crate::api::descent::DescentTerrain {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2995,6 +3171,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentView {
             self.seed.into_into_dart().into_dart(),
             self.kit.into_into_dart().into_dart(),
             self.revision.into_into_dart().into_dart(),
+            self.sector.into_into_dart().into_dart(),
             self.row.into_into_dart().into_dart(),
             self.route.into_into_dart().into_dart(),
             self.route_names.into_into_dart().into_dart(),
@@ -3014,6 +3191,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::descent::DescentView {
             self.gate_a.into_into_dart().into_dart(),
             self.gate_b.into_into_dart().into_dart(),
             self.vents.into_into_dart().into_dart(),
+            self.terrain.into_into_dart().into_dart(),
+            self.charge.into_into_dart().into_dart(),
             self.refund.into_into_dart().into_dart(),
             self.echo.into_into_dart().into_dart(),
             self.echo_enemy.into_into_dart().into_dart(),
@@ -3461,6 +3640,18 @@ impl SseEncode for crate::api::descent::DescentCard {
     }
 }
 
+impl SseEncode for crate::api::descent::DescentCheckpoint {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.sector, serializer);
+        <u8>::sse_encode(self.hp, serializer);
+        <Vec<u8>>::sse_encode(self.deck, serializer);
+        <Vec<u8>>::sse_encode(self.relics, serializer);
+        <u32>::sse_encode(self.wins, serializer);
+        <u32>::sse_encode(self.echo_uses, serializer);
+    }
+}
+
 impl SseEncode for crate::api::descent::DescentCommand {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3476,6 +3667,7 @@ impl SseEncode for crate::api::descent::DescentCommand {
                 crate::api::descent::DescentCommand::Remove => 7,
                 crate::api::descent::DescentCommand::Hold => 8,
                 crate::api::descent::DescentCommand::Echo => 9,
+                crate::api::descent::DescentCommand::Overload => 10,
                 _ => {
                     unimplemented!("");
                 }
@@ -3615,13 +3807,32 @@ impl SseEncode for crate::api::descent::DescentTarget {
     }
 }
 
+impl SseEncode for crate::api::descent::DescentTerrain {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::descent::DescentTerrain::Plain => 0,
+                crate::api::descent::DescentTerrain::Furnace => 1,
+                crate::api::descent::DescentTerrain::Current => 2,
+                crate::api::descent::DescentTerrain::Crystal => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::descent::DescentView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::descent::DescentPhase>::sse_encode(self.phase, serializer);
         <u32>::sse_encode(self.seed, serializer);
         <u8>::sse_encode(self.kit, serializer);
-        <u16>::sse_encode(self.revision, serializer);
+        <u32>::sse_encode(self.revision, serializer);
+        <u32>::sse_encode(self.sector, serializer);
         <u8>::sse_encode(self.row, serializer);
         <Vec<crate::api::descent::DescentNode>>::sse_encode(self.route, serializer);
         <Vec<String>>::sse_encode(self.route_names, serializer);
@@ -3641,17 +3852,19 @@ impl SseEncode for crate::api::descent::DescentView {
         <u8>::sse_encode(self.gate_a, serializer);
         <u8>::sse_encode(self.gate_b, serializer);
         <Vec<u8>>::sse_encode(self.vents, serializer);
+        <crate::api::descent::DescentTerrain>::sse_encode(self.terrain, serializer);
+        <u8>::sse_encode(self.charge, serializer);
         <bool>::sse_encode(self.refund, serializer);
         <crate::api::descent::DescentEcho>::sse_encode(self.echo, serializer);
         <u8>::sse_encode(self.echo_enemy, serializer);
         <u8>::sse_encode(self.echo_cell, serializer);
         <bool>::sse_encode(self.echo_spent, serializer);
-        <u16>::sse_encode(self.echo_uses, serializer);
+        <u32>::sse_encode(self.echo_uses, serializer);
         <Vec<crate::api::descent::DescentEnemy>>::sse_encode(self.enemies, serializer);
         <Vec<crate::api::descent::DescentStep>>::sse_encode(self.steps, serializer);
         <Vec<String>>::sse_encode(self.events, serializer);
         <String>::sse_encode(self.wave, serializer);
-        <u8>::sse_encode(self.wins, serializer);
+        <u32>::sse_encode(self.wins, serializer);
     }
 }
 
@@ -3927,6 +4140,16 @@ impl SseEncode for crate::api::game::Move {
         <i8>::sse_encode(self.x, serializer);
         <i8>::sse_encode(self.y, serializer);
         <u8>::sse_encode(self.rotation, serializer);
+    }
+}
+
+impl SseEncode for Option<Descent> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Descent>::sse_encode(value, serializer);
+        }
     }
 }
 

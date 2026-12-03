@@ -1,7 +1,9 @@
 use flutter_rust_bridge::frb;
 
 mod catalog;
+mod endless;
 use catalog::{cards, enemy, RELICS};
+use endless::{Site, ENDLESS_DECK_LIMIT};
 
 const LANES: u8 = 3;
 const ROWS: u8 = 4;
@@ -42,6 +44,7 @@ pub enum DescentCommand {
     Remove,
     Hold,
     Echo,
+    Overload,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,6 +88,14 @@ pub enum DescentIntent {
     Sweep,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DescentTerrain {
+    Plain,
+    Furnace,
+    Current,
+    Crystal,
+}
+
 #[derive(Clone)]
 pub struct DescentEnemy {
     pub id: u8,
@@ -114,7 +125,8 @@ pub struct DescentView {
     pub phase: DescentPhase,
     pub seed: u32,
     pub kit: u8,
-    pub revision: u16,
+    pub revision: u32,
+    pub sector: u32,
     pub row: u8,
     pub route: Vec<DescentNode>,
     pub route_names: Vec<String>,
@@ -134,17 +146,45 @@ pub struct DescentView {
     pub gate_a: u8,
     pub gate_b: u8,
     pub vents: Vec<u8>,
+    pub terrain: DescentTerrain,
+    pub charge: u8,
     pub refund: bool,
     pub echo: DescentEcho,
     pub echo_enemy: u8,
     pub echo_cell: u8,
     pub echo_spent: bool,
-    pub echo_uses: u16,
+    pub echo_uses: u32,
     pub enemies: Vec<DescentEnemy>,
     pub steps: Vec<DescentStep>,
     pub events: Vec<String>,
     pub wave: String,
-    pub wins: u8,
+    pub wins: u32,
+}
+
+pub struct DescentCheckpoint {
+    pub sector: u32,
+    pub hp: u8,
+    pub deck: Vec<u8>,
+    pub relics: Vec<u8>,
+    pub wins: u32,
+    pub echo_uses: u32,
+}
+
+#[frb(sync)]
+pub fn new_endless_descent(seed: u32, kit: u8, echo: DescentEcho) -> Descent {
+    let mut game = new_descent_with_echo(seed, kit, echo);
+    game.open_sector(1);
+    game
+}
+
+#[frb(sync)]
+pub fn restore_endless_descent(
+    seed: u32,
+    kit: u8,
+    echo: DescentEcho,
+    checkpoint: DescentCheckpoint,
+) -> Option<Descent> {
+    endless::restore(seed, kit, echo, checkpoint)
 }
 
 #[frb(sync)]
@@ -171,6 +211,7 @@ pub struct Descent {
     draw: Vec<u8>,
     discard: Vec<u8>,
     next_enemy: u8,
+    sites: Vec<Site>,
 }
 
 #[frb(sync)]
@@ -192,6 +233,7 @@ pub fn new_descent_with_echo(seed: u32, kit: u8, echo: DescentEcho) -> Descent {
             seed,
             kit,
             revision: 0,
+            sector: 0,
             row: 0,
             route: Vec::new(),
             route_names: Vec::new(),
@@ -211,6 +253,8 @@ pub fn new_descent_with_echo(seed: u32, kit: u8, echo: DescentEcho) -> Descent {
             gate_a: NEVER,
             gate_b: NEVER,
             vents: Vec::new(),
+            terrain: DescentTerrain::Plain,
+            charge: 0,
             refund: false,
             echo,
             echo_enemy: NEVER,
@@ -227,6 +271,7 @@ pub fn new_descent_with_echo(seed: u32, kit: u8, echo: DescentEcho) -> Descent {
         draw: Vec::new(),
         discard: Vec::new(),
         next_enemy: 0,
+        sites: Vec::new(),
     };
     use DescentNode::*;
     for (depth, mut row) in [
@@ -368,7 +413,10 @@ impl Descent {
         argument: u8,
         target: u8,
     ) -> Option<DescentView> {
-        if !matches!(command, DescentCommand::Play | DescentCommand::Echo) {
+        if !matches!(
+            command,
+            DescentCommand::Play | DescentCommand::Echo | DescentCommand::Overload
+        ) {
             return None;
         }
         let mut copy = self.clone();
@@ -388,13 +436,16 @@ impl Descent {
         let allowed = match (self.view.phase, command) {
             (Phase::Route, Action::Travel) => {
                 argument < LANES
-                    && (self.view.row == 6 && argument == 1
-                        || self.view.row != 6
-                            && self
-                                .view
-                                .path
-                                .last()
-                                .is_none_or(|last| last.abs_diff(argument) <= 1))
+                    && if self.view.route[usize::from(self.view.row * LANES + 1)]
+                        == DescentNode::Warden
+                    {
+                        argument == 1
+                    } else {
+                        self.view
+                            .path
+                            .last()
+                            .is_none_or(|last| last.abs_diff(argument) <= 1)
+                    }
             }
             (Phase::Fight, Action::Play) => self.targets(argument).contains(&target),
             (Phase::Fight, Action::Pass) => true,
@@ -403,11 +454,25 @@ impl Descent {
                     && !self.view.echo_spent
                     && self.find(self.view.echo_enemy).is_some()
             }
+            (Phase::Fight, Action::Overload) => {
+                self.view.sector != 0
+                    && self.view.charge == 2
+                    && self.view.gate_b != NEVER
+                    && self
+                        .view
+                        .enemies
+                        .iter()
+                        .any(|enemy| self.in_blast(enemy.cell))
+            }
             (Phase::Fight, Action::Hold) => {
                 argument == NEVER || usize::from(argument) < self.view.hand.len()
             }
             (Phase::Draft, Action::Draft) => {
-                argument == NEVER || usize::from(argument) < self.view.draft.len()
+                argument == NEVER
+                    || (usize::from(argument) < self.view.draft.len()
+                        && (self.view.sector == 0
+                            || self.view.deck.len() < ENDLESS_DECK_LIMIT
+                            || usize::from(target) < self.view.deck.len()))
             }
             (Phase::Relic, Action::Relic) => usize::from(argument) < self.view.draft.len(),
             (Phase::Camp, Action::Heal) => true,
@@ -421,7 +486,7 @@ impl Descent {
             }
             _ => false,
         };
-        if !allowed || self.view.revision == u16::MAX {
+        if !allowed || (self.view.sector == 0 && self.view.revision == u16::MAX.into()) {
             return false;
         }
         self.view.events.clear();
@@ -431,6 +496,7 @@ impl Descent {
             Action::Play => self.play(argument, target),
             Action::Pass => self.enemy_turn(),
             Action::Echo => self.echo(),
+            Action::Overload => self.overload(),
             Action::Hold => {
                 self.view.hold = if self.view.hold == argument {
                     NEVER
@@ -440,9 +506,18 @@ impl Descent {
             }
             Action::Draft => {
                 if argument != NEVER {
-                    self.view.deck.push(self.view.draft[usize::from(argument)]);
+                    let card = self.view.draft[usize::from(argument)];
+                    if self.view.sector != 0 && self.view.deck.len() == ENDLESS_DECK_LIMIT {
+                        self.view.deck[usize::from(target)] = card;
+                    } else {
+                        self.view.deck.push(card);
+                    }
                 }
-                if self.current_node() == DescentNode::Elite && self.offer_relics() {
+                if matches!(
+                    self.current_node(),
+                    DescentNode::Elite | DescentNode::Warden
+                ) && self.offer_relics()
+                {
                     self.view.phase = Phase::Relic;
                 } else {
                     self.leave_node();
@@ -470,7 +545,7 @@ impl Descent {
                 self.leave_node();
             }
         }
-        self.view.revision += 1;
+        self.view.revision = self.view.revision.wrapping_add(1);
         true
     }
 }
@@ -499,6 +574,11 @@ impl Descent {
     }
 
     fn leave_node(&mut self) {
+        if self.view.sector != 0 && self.current_node() == DescentNode::Warden {
+            self.view.hp = (self.view.hp + 12).min(self.view.max_hp);
+            self.open_sector(self.view.sector.saturating_add(1));
+            return;
+        }
         self.view.row += 1;
         self.view.phase = DescentPhase::Route;
         self.view.draft.clear();
@@ -539,6 +619,7 @@ impl Descent {
         self.view.enemies.clear();
         self.view.hand.clear();
         self.view.guard = 0;
+        self.view.charge = 0;
         self.view.gate_a = NEVER;
         self.view.gate_b = NEVER;
         self.view.hold = NEVER;
@@ -547,12 +628,16 @@ impl Descent {
         self.discard.clear();
         let mut draw = self.view.deck.clone();
         self.shuffle(&mut draw);
-        let (name, formation) = encounter(self.view.row, node, lane);
-        self.view.wave = name.into();
-        for &(kind, cell) in formation {
-            self.spawn(kind, cell, self.view.row / 2);
+        if self.view.sector == 0 {
+            let (name, formation) = encounter(self.view.row, node, lane);
+            self.view.wave = name.into();
+            for &(kind, cell) in formation {
+                self.spawn(kind, cell, self.view.row / 2);
+            }
+        } else {
+            self.spawn_site(lane);
         }
-        if self.view.row == 0 {
+        if self.view.row == 0 && self.view.sector <= 1 {
             // Guaranteed tools for learning to route the first charge.
             for id in [0, 0, 1, 4] {
                 let index = draw
@@ -613,14 +698,15 @@ impl Descent {
         let loss = (amount - blocked).min(target.hp);
         target.hp -= loss;
         let dead = target.hp == 0;
-        let name = enemy(target.kind);
-        self.note(if loss == 0 {
+        let name = target.name.as_str();
+        let message = if loss == 0 {
             format!("{cause} · {name}挡下 {blocked}")
         } else if dead {
             format!("{cause} · {name}倒下")
         } else {
             format!("{cause} · {name} −{loss}")
-        });
+        };
+        self.note(message);
     }
 
     fn flux(&mut self, id: u8, cell: u8, player_turn: bool) -> bool {
@@ -648,6 +734,10 @@ impl Descent {
         if let Some(target) = self.find_mut(id) {
             target.exposed = true;
         }
+        if player_turn && self.view.sector != 0 && self.view.charge < 2 {
+            self.view.charge += 1;
+            self.note(format!("裂门过载 · 蓄能 {}/2", self.view.charge));
+        }
         if player_turn && !self.view.refund {
             self.view.refund = true;
             self.view.energy += 1;
@@ -663,7 +753,7 @@ impl Descent {
     fn echo(&mut self) {
         let (id, entry) = (self.view.echo_enemy, self.view.echo_cell);
         self.view.energy -= 1;
-        self.view.echo_uses += 1;
+        self.view.echo_uses = self.view.echo_uses.saturating_add(1);
         self.view.echo_spent = true;
         self.view.echo_enemy = NEVER;
         self.view.echo_cell = NEVER;
@@ -910,8 +1000,8 @@ impl Descent {
         if self.view.hp == 0 {
             self.view.phase = DescentPhase::Lost;
         } else if self.view.enemies.is_empty() {
-            self.view.wins += 1;
-            if self.current_node() == DescentNode::Warden {
+            self.view.wins = self.view.wins.saturating_add(1);
+            if self.view.sector == 0 && self.current_node() == DescentNode::Warden {
                 self.view.phase = DescentPhase::Won;
             } else {
                 if self.has(2) {
@@ -920,6 +1010,11 @@ impl Descent {
                 let mut choices: Vec<u8> = (2..18).collect();
                 self.shuffle(&mut choices);
                 choices.truncate(3);
+                if self.view.sector != 0 && self.current_node() == DescentNode::Warden {
+                    for card in &mut choices {
+                        *card |= 128;
+                    }
+                }
                 self.view.draft = choices;
                 self.view.phase = DescentPhase::Draft;
             }
@@ -942,19 +1037,29 @@ impl Descent {
         let round = self.view.round;
         let depth = self.view.row;
         self.view.vents.clear();
-        if depth == 3 {
+        if self.view.sector != 0 {
+            self.mark_terrain();
+        } else if depth == 3 {
             let lane = self.view.path.last().copied().unwrap_or(0);
             self.view
                 .vents
                 .extend([3 + (round + lane) % 3, 6 + (round + lane + 1) % 3]);
         }
         for enemy in &mut self.view.enemies {
-            let (intent, power, reach) =
-                catalog::intent(enemy.kind, enemy.cell / LANES, round, enemy.hp);
+            let rank = enemy.cell / LANES;
+            let (intent, power, reach) = if self.view.sector != 0 && enemy.kind == 5 {
+                endless::warden_intent(self.view.terrain, rank, round, enemy.hp)
+            } else {
+                catalog::intent(enemy.kind, rank, round, enemy.hp)
+            };
             enemy.intent = intent;
             enemy.power = power
                 + if matches!(intent, DescentIntent::Attack | DescentIntent::Sweep) {
-                    depth / 3
+                    if self.view.sector == 0 {
+                        depth / 3
+                    } else {
+                        (self.view.sector / 3).min(3) as u8
+                    }
                 } else {
                     0
                 };
@@ -989,9 +1094,9 @@ impl Descent {
             match e.intent {
                 DescentIntent::Attack => {
                     if e.cell / LANES <= e.reach {
-                        self.lose(e.power, enemy(e.kind));
+                        self.lose(e.power, &e.name);
                     } else {
-                        self.note(format!("{}超出射程 · 攻击落空", enemy(e.kind)));
+                        self.note(format!("{}超出射程 · 攻击落空", e.name));
                     }
                 }
                 DescentIntent::Sweep => {
@@ -1001,7 +1106,7 @@ impl Descent {
                         .iter()
                         .filter(|other| other.hp > 0 && other.id != id)
                         .count() as u8;
-                    self.lose(e.power + other * 2, enemy(e.kind));
+                    self.lose(e.power + other * 2, &e.name);
                 }
                 DescentIntent::March => self.slide(id, -1, e.power, false),
                 DescentIntent::Fortify => {
@@ -1016,16 +1121,20 @@ impl Descent {
                         .find(|&cell| self.occupant(cell).is_none())
                     {
                         self.spawn(0, cell, 0);
-                        self.note(format!("{}召来一只猎犬", enemy(e.kind)));
+                        self.note(format!("{}召来一只猎犬", e.name));
                     }
                 }
             }
         }
         if self.view.hp > 0 {
-            for index in 0..self.view.vents.len() {
-                let cell = self.view.vents[index];
-                if let Some(id) = self.occupant(cell) {
-                    self.deal(id, 4, "炉口喷发");
+            if self.view.sector != 0 {
+                self.trigger_terrain();
+            } else {
+                for index in 0..self.view.vents.len() {
+                    let cell = self.view.vents[index];
+                    if let Some(id) = self.occupant(cell) {
+                        self.deal(id, 4, "炉口喷发");
+                    }
                 }
             }
         }

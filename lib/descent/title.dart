@@ -25,6 +25,11 @@ class _DescentTitleState extends State<DescentTitle>
     with WidgetsBindingObserver {
   late final _store = widget.store ?? SharedPreferencesAsync();
   late final _archive = DescentArchive(_store);
+  late final _endlessArchive = DescentArchive(
+    _store,
+    storageKey: 'riftborn.descent.endless',
+    endless: true,
+  );
   late final _dailyArchive = DescentArchive(
     _store,
     storageKey: 'riftborn.descent.daily',
@@ -32,7 +37,7 @@ class _DescentTitleState extends State<DescentTitle>
   late final _audio = DescentAudio(_store);
   late List<DescentCard> _cards;
   late List<DescentRelic> _relics;
-  Campaign? _campaign;
+  Campaign? _campaign, _endless;
   bool _ready = false;
   bool _busy = false;
   bool _classicOpen = false;
@@ -60,21 +65,30 @@ class _DescentTitleState extends State<DescentTitle>
       if (!RustLib.instance.initialized) await RustLib.init();
       _cards = descentCards();
       _relics = descentRelics();
-      Campaign? saved;
       String? warning;
-      try {
-        saved = await _archive.restore();
-      } catch (error) {
-        debugPrint('Descent restore: $error');
-        warning = '无法读取远征存档。';
+      Future<Campaign?> restore(DescentArchive archive) async {
+        try {
+          return await archive.restore();
+        } catch (error) {
+          debugPrint('Descent restore: $error');
+          warning = archive.endless ? '无法读取无尽下潜存档。' : '无法读取远征存档。';
+          return null;
+        }
       }
+
+      final (saved, endless) = await (
+        restore(_archive),
+        restore(_endlessArchive),
+      ).wait;
       if (!mounted) {
         saved?.dispose();
+        endless?.dispose();
         return;
       }
       setState(() {
         _ready = true;
         _campaign = saved;
+        _endless = endless;
         _message = warning;
       });
       unawaited(_preloadBattleArt());
@@ -86,7 +100,7 @@ class _DescentTitleState extends State<DescentTitle>
 
   Future<void> _preloadBattleArt() async {
     final assets = {
-      tracksArt,
+      ...terrainArt,
       for (var kind = 0; kind < 6; kind++) foeArt(kind),
       for (final card in _cards) cardArt(card.art),
     };
@@ -96,31 +110,39 @@ class _DescentTitleState extends State<DescentTitle>
     }
   }
 
-  Future<void> _new() async {
+  Future<void> _new({bool endless = false}) async {
     if (_busy || !_ready) return;
+    final previous = endless ? _endless : _campaign;
     final loadout = await showDialog<(int, DescentEcho)>(
       context: context,
       builder: (context) => _KitPicker(
         cards: _cards,
-        replacing: _campaign != null && !_campaign!.finished,
+        replacing: previous != null && !previous.finished,
       ),
     );
     if (!mounted || loadout == null) return;
     final (kit, echo) = loadout;
     setState(() => _busy = true);
     try {
-      final fresh = await _archive.create(kit, echo: echo);
+      final fresh = await (endless ? _endlessArchive : _archive).create(
+        kit,
+        echo: echo,
+      );
       if (!mounted) {
         fresh.dispose();
         return;
       }
-      _campaign?.dispose();
+      previous?.dispose();
       setState(() {
-        _campaign = fresh;
+        if (endless) {
+          _endless = fresh;
+        } else {
+          _campaign = fresh;
+        }
         _message = null;
         _busy = false;
       });
-      await _resume();
+      await _open(fresh);
     } catch (error) {
       debugPrint('Descent create: $error');
       if (mounted) {
@@ -271,6 +293,7 @@ class _DescentTitleState extends State<DescentTitle>
     WidgetsBinding.instance.removeObserver(this);
     _audio.dispose();
     _campaign?.dispose();
+    _endless?.dispose();
     super.dispose();
   }
 
@@ -287,7 +310,15 @@ class _DescentTitleState extends State<DescentTitle>
           children: [
             Image.asset(shaftArt, fit: BoxFit.cover, alignment: artAlignment),
             RepaintBoundary(
-              child: CustomPaint(painter: _PortalLight(artAlignment)),
+              child: TweenAnimationBuilder<double>(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 1450),
+                tween: Tween(begin: 0, end: 1),
+                curve: Curves.easeOutCubic,
+                builder: (_, progress, _) =>
+                    CustomPaint(painter: _PortalLight(artAlignment, progress)),
+              ),
             ),
             DecoratedBox(
               decoration: BoxDecoration(
@@ -363,6 +394,8 @@ class _DescentTitleState extends State<DescentTitle>
   Widget _menu(bool wide) {
     final saved = _campaign;
     final running = saved != null && !saved.finished;
+    final endless = _endless;
+    final descending = endless != null && !endless.finished;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -391,7 +424,7 @@ class _DescentTitleState extends State<DescentTitle>
         ),
         const SizedBox(height: 13),
         const Text(
-          '推拉敌人穿越裂门，再用折返重排战线。',
+          '让敌阵穿过裂门，在不断改变的矿层里杀出下一条路。',
           style: TextStyle(color: chalk, fontSize: 14, height: 1.55),
         ),
         const SizedBox(height: 21),
@@ -400,21 +433,37 @@ class _DescentTitleState extends State<DescentTitle>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ShaftButton(
+                descending ? '继续下潜 · 深度 ${endless.view.depth}' : '无尽下潜',
+                key: const ValueKey('descent-endless'),
+                icon: Icons.keyboard_double_arrow_down,
+                primary: true,
+                onPressed: !_ready || _busy
+                    ? null
+                    : descending
+                    ? () => _open(endless)
+                    : () => _new(endless: true),
+              ),
+              if (descending)
+                TextButton(
+                  onPressed: _busy ? null : () => _new(endless: true),
+                  child: const Text('重新下潜'),
+                )
+              else
+                const SizedBox(height: 7),
               if (running) ...[
                 ShaftButton(
                   '继续远征',
                   key: const ValueKey('descent-resume'),
                   icon: Icons.play_arrow,
-                  primary: true,
                   onPressed: _busy ? null : _resume,
                 ),
                 const SizedBox(height: 7),
               ],
               ShaftButton(
-                '开始远征',
+                '七层远征',
                 key: const ValueKey('descent-new'),
                 icon: Icons.arrow_downward,
-                primary: !running,
                 onPressed: _ready && !_busy ? _new : null,
               ),
               const SizedBox(height: 7),
@@ -481,9 +530,10 @@ class _DescentTitleState extends State<DescentTitle>
 }
 
 class _PortalLight extends CustomPainter {
-  const _PortalLight(this.alignment);
+  const _PortalLight(this.alignment, this.progress);
 
   final Alignment alignment;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -492,6 +542,7 @@ class _PortalLight extends CustomPainter {
     final crop = alignment.inscribe(fit.source, Offset.zero & imageSize);
     final zoom = fit.destination.width / crop.width;
     final center = (const Offset(1048, 366) - crop.topLeft) * zoom;
+    final ignition = math.sin(progress * math.pi);
     final halo = Rect.fromCenter(
       center: center,
       width: 490 * zoom,
@@ -502,7 +553,7 @@ class _PortalLight extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            const Color(0x3191f7d2),
+            jade.withValues(alpha: .17 + ignition * .14),
             const Color(0x194aebbc),
             Colors.transparent,
           ],
@@ -516,41 +567,47 @@ class _PortalLight extends CustomPainter {
     final spark = Paint();
     final random = math.Random(247);
     for (var index = 0; index < 52; index++) {
-      final angle = random.nextDouble() * 2 * math.pi;
-      final radius = 43 + random.nextDouble() * 153;
+      final angle = random.nextDouble() * 2 * math.pi - (1 - progress) * .24;
+      final radius = (43 + random.nextDouble() * 153) * (.84 + .16 * progress);
+      final brightness =
+          (.16 + random.nextDouble() * .59) * (.56 + .44 * progress);
+      final width = .8 + random.nextDouble() * 2.0;
       final point = Offset(
         math.cos(angle) * radius * .83,
         math.sin(angle) * radius * 1.09,
       );
       if (point.dx > 120 && point.dy.abs() < 145) continue;
-      final brightness = .16 + random.nextDouble() * .59;
-      final width = .8 + random.nextDouble() * 2.0;
       final tint = index % 7 == 0 ? copper : jade;
       spark.color = tint.withValues(alpha: brightness * .18);
       canvas.drawCircle(point, width * 2.1, spark);
       spark.color = tint.withValues(alpha: brightness);
       canvas.drawCircle(point, width, spark);
     }
-    final trace = Path()
-      ..moveTo(-42, -145)
-      ..cubicTo(-89, -89, 69, -95, 19, -44)
-      ..cubicTo(-31, 7, -64, 31, 9, 63)
-      ..cubicTo(45, 78, 42, 94, -11, 135);
+    final trace =
+        (Path()
+              ..moveTo(-42, -145)
+              ..cubicTo(-89, -89, 69, -95, 19, -44)
+              ..cubicTo(-31, 7, -64, 31, 9, 63)
+              ..cubicTo(45, 78, 42, 94, -11, 135))
+            .computeMetrics()
+            .first;
+    final arc = trace.extractPath(0, trace.length * progress);
     spark
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 12
       ..color = const Color(0x1391f7d2);
-    canvas.drawPath(trace, spark);
+    canvas.drawPath(arc, spark);
     spark
       ..strokeWidth = 1.6
       ..color = const Color(0x9491f7d2);
-    canvas.drawPath(trace, spark);
+    canvas.drawPath(arc, spark);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _PortalLight old) => old.alignment != alignment;
+  bool shouldRepaint(covariant _PortalLight old) =>
+      old.alignment != alignment || old.progress != progress;
 }
 
 class _KitPicker extends StatefulWidget {

@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum ShaftSound {
   gate,
+  warp,
   echo,
+  overload,
   impact,
   turn,
   reward;
@@ -18,7 +20,7 @@ class DescentAudio extends ChangeNotifier {
   DescentAudio(this.store);
   final SharedPreferencesAsync store;
   static const _key = 'riftborn.descent.muted';
-  AudioPlayer? _music, _activeEffect;
+  AudioPlayer? _music;
   final _effects = <ShaftSound, AudioPlayer>{};
   bool _muted = false;
   bool _closed = false;
@@ -55,8 +57,7 @@ class DescentAudio extends ChangeNotifier {
   Future<void> _updateMusic() async {
     if (_muted || _suspended) {
       await _music?.pause();
-      await _activeEffect?.stop();
-      _activeEffect = null;
+      await Future.wait(_effects.values.map((player) => player.stop()));
     } else if (_music case final player?) {
       await player.resume();
     } else {
@@ -66,7 +67,7 @@ class DescentAudio extends ChangeNotifier {
         await player.setReleaseMode(ReleaseMode.loop);
         await player.play(
           AssetSource('descent/audio/shaft-loop.wav'),
-          volume: .68,
+          volume: .63,
         );
       } catch (_) {
         _music = null;
@@ -84,23 +85,27 @@ class DescentAudio extends ChangeNotifier {
     unawaited(
       _enqueue(() async {
         if (_muted || _suspended) return;
-        await _activeEffect?.stop();
-        _activeEffect = null;
         var player = _effects[sound];
         if (player == null) {
           player = AudioPlayer()..positionUpdater = null;
           try {
             await player.setReleaseMode(ReleaseMode.stop);
-            await player.setVolume(.82);
+            await player.setVolume(switch (sound) {
+              ShaftSound.overload => .86,
+              ShaftSound.turn => .42,
+              ShaftSound.reward => .62,
+              _ => .74,
+            });
             await player.setSource(AssetSource(sound.asset));
           } catch (_) {
             await player.dispose();
             rethrow;
           }
           _effects[sound] = player;
+        } else {
+          await player.stop();
         }
         if (_muted || _suspended || _closed) return;
-        _activeEffect = player;
         await player.resume();
       }),
     );

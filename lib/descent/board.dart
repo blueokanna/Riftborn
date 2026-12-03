@@ -41,6 +41,7 @@ class CombatBoard extends StatelessWidget {
     required this.view,
     required this.forecast,
     required this.echoPreview,
+    required this.overloadPreview,
     required this.previous,
     required this.motion,
     required this.legal,
@@ -53,6 +54,7 @@ class CombatBoard extends StatelessWidget {
   final DescentView view;
   final DescentView? forecast;
   final bool echoPreview;
+  final bool overloadPreview;
   final DescentView? previous;
   final Animation<double> motion;
   final List<int> legal;
@@ -109,11 +111,13 @@ class CombatBoard extends StatelessWidget {
             ))
               enemy.cell: enemy,
         };
-        final light = view.row == 3
-            ? const Color(0xffc9692f)
+        final light = view.endless
+            ? terrainInfo(view.terrain).$2
+            : view.row == 3
+            ? copper
             : view.row == 6
-            ? const Color(0xff806abc)
-            : const Color(0xff329887);
+            ? lilac
+            : jade;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -121,11 +125,11 @@ class CombatBoard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const Image(
-                    image: AssetImage(tracksArt),
+                  Image(
+                    image: AssetImage(boardArt(view)),
                     fit: BoxFit.cover,
-                    alignment: Alignment(0, .11),
-                    filterQuality: FilterQuality.low,
+                    alignment: const Alignment(0, .11),
+                    filterQuality: FilterQuality.medium,
                   ),
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -133,7 +137,7 @@ class CombatBoard extends StatelessWidget {
                         center: const Alignment(.04, -.53),
                         radius: .80,
                         colors: [
-                          light.withValues(alpha: .28),
+                          light.withValues(alpha: .13),
                           const Color(0x06121f20),
                           const Color(0xd9091415),
                         ],
@@ -154,6 +158,7 @@ class CombatBoard extends StatelessWidget {
                   hot,
                   forecast,
                   echoPreview,
+                  overloadPreview,
                 ),
               ),
             ),
@@ -234,6 +239,7 @@ class CombatBoard extends StatelessWidget {
                     willChange: true,
                     painter: _ImpactPainter(
                       view: view,
+                      previous: previous,
                       before: before,
                       survivors: survivors,
                       steps: steps,
@@ -285,10 +291,17 @@ class _FoeMotion {
   final bool gone;
   final int damage;
 
-  (Offset, double) pose(double time) {
-    if (time >= 1) return (rect.center, gone ? 0 : 1);
-    final opacity = gone ? (1 - time) * .8 : 1.0;
-    if (steps.isEmpty) return (rect.center, arrived ? time : opacity);
+  (Offset, double, double) pose(double time) {
+    if (time >= 1) return (rect.center, gone ? 0 : 1, 1);
+    final opacity = gone ? 1 - Curves.easeIn.transform(time) : 1.0;
+    if (steps.isEmpty) {
+      final lift = math.sin(time * math.pi);
+      return (
+        rect.center - Offset(0, damage > 0 ? 5 * lift : 0),
+        arrived ? Curves.easeOut.transform(time) : opacity,
+        arrived ? .72 + .28 * time : 1 + (damage > 0 ? .08 * lift : 0),
+      );
+    }
 
     final progress = time * steps.length;
     final index = progress.floor().clamp(0, steps.length - 1);
@@ -296,9 +309,21 @@ class _FoeMotion {
     final local = (progress - index).clamp(0.0, 1.0);
     final from = field.cell(step.from).center;
     final to = field.cell(step.to).center;
-    return step.warp
-        ? (local < .5 ? from : to, opacity * (1 - local * 2).abs())
-        : (Offset.lerp(from, to, Curves.easeOut.transform(local))!, opacity);
+    final lift = math.sin(local * math.pi);
+    if (step.warp) {
+      final visible = (1 - local * 2).abs();
+      return (
+        (local < .5 ? from : to) - Offset(0, 12 * (1 - visible)),
+        opacity * visible,
+        .55 + .45 * visible,
+      );
+    }
+    return (
+      Offset.lerp(from, to, Curves.easeOutCubic.transform(local))! -
+          Offset(0, 7 * lift),
+      opacity,
+      1 + lift * .075,
+    );
   }
 }
 
@@ -316,15 +341,15 @@ class _EnemyLayer extends FlowDelegate {
   void paintChildren(FlowPaintingContext context) {
     final time = motion.value;
     for (final (index, actor) in actors.indexed) {
-      final (center, opacity) = actor.pose(time);
+      final (center, opacity, scale) = actor.pose(time);
       if (opacity == 0) continue;
       context.paintChild(
         index,
         transform: Matrix4.translationValues(
-          center.dx - actor.rect.width * .48,
-          center.dy - actor.rect.height * .48,
+          center.dx - actor.rect.width * .48 * scale,
+          center.dy - actor.rect.height * .48 * scale,
           0,
-        ),
+        )..scaleByDouble(scale, scale, 1, 1),
         opacity: opacity,
       );
     }
@@ -436,7 +461,7 @@ class _EnemyToken extends StatelessWidget {
                     Image.asset(
                       foeArt(enemy.kind),
                       fit: BoxFit.contain,
-                      filterQuality: FilterQuality.low,
+                      filterQuality: FilterQuality.medium,
                     ),
                   ],
                 ),
@@ -571,6 +596,7 @@ class _TrackPainter extends CustomPainter {
     this.hot,
     this.forecast,
     this.echoPreview,
+    this.overloadPreview,
   );
   final DescentView view;
   final _FieldGeometry field;
@@ -578,9 +604,11 @@ class _TrackPainter extends CustomPainter {
   final int? hot;
   final DescentView? forecast;
   final bool echoPreview;
+  final bool overloadPreview;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final hazardTint = view.endless ? terrainInfo(view.terrain).$2 : copper;
     for (var lane = 0; lane < 3; lane++) {
       final front = field.cell(lane);
       final back = field.cell(lane + 9);
@@ -623,8 +651,16 @@ class _TrackPainter extends CustomPainter {
         ..close();
       final active = legal.contains(i);
       final vent = view.vents.contains(i);
-      final tint = vent
-          ? copper
+      final blast =
+          overloadPreview &&
+          [view.gateA, view.gateB].any(
+            (gate) =>
+                (gate ~/ 3 - i ~/ 3).abs() + (gate % 3 - i % 3).abs() <= 1,
+          );
+      final tint = blast
+          ? flare
+          : vent
+          ? hazardTint
           : active
           ? jade
           : const Color(0xff77958a);
@@ -642,8 +678,10 @@ class _TrackPainter extends CustomPainter {
               tint.withValues(
                 alpha: i == hot
                     ? .36
+                    : blast
+                    ? .27
                     : active || vent
-                    ? .17
+                    ? .19
                     : .06,
               ),
               const Color(0xa50c1717),
@@ -655,19 +693,23 @@ class _TrackPainter extends CustomPainter {
         Paint()
           ..color = i == hot
               ? jade
-              : vent
-              ? copper
+              : vent || blast
+              ? tint
               : active
               ? const Color(0xb291f7d2)
               : const Color(0x887a9389)
-          ..strokeWidth = active ? 1.15 : .67
+          ..strokeWidth = blast
+              ? 2
+              : active
+              ? 1.15
+              : .67
           ..style = PaintingStyle.stroke,
       );
       if (vent) {
         canvas.save();
         canvas.clipPath(path);
         final stripe = Paint()
-          ..color = copper.withValues(alpha: .21)
+          ..color = hazardTint.withValues(alpha: .38)
           ..strokeWidth = 2;
         for (var x = rect.left - 10; x < rect.right + 18; x += 9) {
           canvas.drawLine(
@@ -681,6 +723,37 @@ class _TrackPainter extends CustomPainter {
             stripe,
           );
         }
+        final mark = rect.topRight + const Offset(-17, 12);
+        final symbol = Path();
+        switch (view.terrain) {
+          case DescentTerrain.current:
+            for (final y in [0.0, 4.0]) {
+              symbol
+                ..moveTo(mark.dx - 4, mark.dy + y - 2)
+                ..lineTo(mark.dx, mark.dy + y + 2)
+                ..lineTo(mark.dx + 4, mark.dy + y - 2);
+            }
+          case DescentTerrain.crystal:
+            symbol
+              ..moveTo(mark.dx, mark.dy - 5)
+              ..lineTo(mark.dx + 4, mark.dy)
+              ..lineTo(mark.dx, mark.dy + 5)
+              ..lineTo(mark.dx - 4, mark.dy)
+              ..close();
+          case DescentTerrain.plain || DescentTerrain.furnace:
+            symbol
+              ..moveTo(mark.dx - 5, mark.dy + 3)
+              ..lineTo(mark.dx, mark.dy - 5)
+              ..lineTo(mark.dx + 5, mark.dy + 3)
+              ..close();
+        }
+        canvas.drawPath(
+          symbol,
+          Paint()
+            ..color = hazardTint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3,
+        );
         canvas.restore();
       }
       if (active && !view.enemies.any((enemy) => enemy.cell == i)) {
@@ -695,7 +768,7 @@ class _TrackPainter extends CustomPainter {
       canvas.drawCircle(rect.bottomLeft + const Offset(9, -4), 1.3, rivet);
       canvas.drawCircle(rect.bottomRight + const Offset(-9, -4), 1.3, rivet);
     }
-    final gates = forecast ?? view;
+    final gates = overloadPreview ? view : forecast ?? view;
     if (gates.gateA != noCell && gates.gateB != noCell) {
       final a = field.foot(gates.gateA);
       final b = field.foot(gates.gateB);
@@ -780,7 +853,7 @@ class _TrackPainter extends CustomPainter {
   void _gate(Canvas canvas, int cell, bool connected) {
     final c = field.foot(cell);
     final span = math.min(field.cell(cell).width * .33, 34.0);
-    final color = connected ? jade : copper;
+    final color = connected ? (view.charge == 2 ? flare : jade) : copper;
     final well = Rect.fromCenter(
       center: c,
       width: span * 1.95,
@@ -842,6 +915,7 @@ class _TrackPainter extends CustomPainter {
       old.view != view ||
       old.forecast != forecast ||
       old.hot != hot ||
+      old.overloadPreview != overloadPreview ||
       old.echoPreview != echoPreview ||
       old.legal != legal ||
       old.field.size != field.size;
@@ -874,6 +948,7 @@ void _arrow(Canvas canvas, Offset from, Offset to, Color color) {
 class _ImpactPainter extends CustomPainter {
   _ImpactPainter({
     required this.view,
+    required this.previous,
     required this.before,
     required this.survivors,
     required this.steps,
@@ -883,8 +958,10 @@ class _ImpactPainter extends CustomPainter {
        warpTint = view.events.any((event) => event.startsWith('折返'))
            ? lilac
            : jade,
+       burst = view.events.any((event) => event.startsWith('裂门过载 · 双门')),
        super(repaint: motion);
   final DescentView view;
+  final DescentView? previous;
   final Map<int, DescentEnemy> before;
   final Map<int, DescentEnemy> survivors;
   final Map<int, List<DescentStep>> steps;
@@ -892,6 +969,7 @@ class _ImpactPainter extends CustomPainter {
   final Animation<double> motion;
   final List<DescentStep> warps;
   final Color warpTint;
+  final bool burst;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -899,6 +977,27 @@ class _ImpactPainter extends CustomPainter {
     if (time >= 1) return;
     final life = 1 - time;
     final paint = Paint()..strokeWidth = 1.7;
+    final source = previous;
+    if (source != null) {
+      final newGates = [view.gateA, view.gateB].where(
+        (cell) =>
+            cell != noCell && cell != source.gateA && cell != source.gateB,
+      );
+      for (final cell in newGates) {
+        _pulse(canvas, field.foot(cell), jade, time, 36);
+      }
+      if (burst) {
+        for (final cell in [source.gateA, source.gateB]) {
+          _pulse(canvas, field.foot(cell), flare, time, 75);
+        }
+      }
+      if (view.round != source.round && source.vents.isNotEmpty) {
+        final tint = source.endless ? terrainInfo(source.terrain).$2 : copper;
+        for (final cell in source.vents) {
+          _pulse(canvas, field.foot(cell), tint, time, 27);
+        }
+      }
+    }
     for (final old in before.values) {
       final after = survivors[old.id];
       if (after != null && after.hp >= old.hp && after.guard >= old.guard) {
@@ -907,13 +1006,16 @@ class _ImpactPainter extends CustomPainter {
       final point = field.foot(
         after?.cell ?? steps[old.id]?.last.to ?? old.cell,
       );
+      if (time < .12 && steps[old.id]?.isNotEmpty != true) {
+        _pulse(canvas, point, danger, time * 4, 32);
+      }
       paint
-        ..color = copper.withValues(alpha: life * .8)
+        ..color = (burst ? flare : copper).withValues(alpha: life * .8)
         ..strokeWidth = 1.7;
       for (var index = 0; index < 9; index++) {
         final angle = math.pi * index * 2 / 9 + old.id;
         final direction = Offset(math.cos(angle), math.sin(angle) * .64);
-        final radius = 14 + time * 45;
+        final radius = 14 + Curves.easeOut.transform(time) * 45;
         canvas.drawLine(
           point + direction * radius,
           point + direction * (radius + 9 * life),
@@ -922,36 +1024,67 @@ class _ImpactPainter extends CustomPainter {
       }
     }
     for (final step in warps) {
-      for (final cell in [step.from, step.to]) {
-        final point = field.foot(cell);
-        final radius = 8 + time * 32;
-        final flare = Rect.fromCenter(
-          center: point,
-          width: radius * 2,
-          height: radius * .9,
-        );
-        paint
-          ..style = PaintingStyle.fill
-          ..color = warpTint.withValues(alpha: life * .20);
-        canvas.drawOval(flare.inflate(4), paint);
-        canvas.drawOval(
-          flare,
-          paint
-            ..color = warpTint.withValues(alpha: life * .86)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.2,
+      final start = field.foot(step.from);
+      final end = field.foot(step.to);
+      _pulse(canvas, start, warpTint, time, 42);
+      if (time > .25) _pulse(canvas, end, warpTint, (time - .25) / .75, 48);
+      final distance = (end - start).distance;
+      Offset arc(double t) =>
+          Offset.lerp(start, end, t)! -
+          Offset(0, math.sin(t * math.pi) * math.min(55.0, distance * .23));
+      for (var i = 0; i < 12; i++) {
+        final progress = (time * 1.35 - i * .024).clamp(0.0, 1.0);
+        canvas.drawLine(
+          arc((progress - .026).clamp(0.0, 1.0)),
+          arc(progress),
+          Paint()
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 1.2 + (12 - i) * .22
+            ..color = warpTint.withValues(alpha: life * (1 - i / 12)),
         );
       }
-      _arrow(
-        canvas,
-        field.foot(step.from),
-        field.foot(step.to),
-        warpTint.withValues(alpha: life),
-      );
+    }
+  }
+
+  void _pulse(
+    Canvas canvas,
+    Offset point,
+    Color tint,
+    double time,
+    double spread,
+  ) {
+    final life = 1 - time;
+    final radius = 7 + Curves.easeOutCubic.transform(time) * spread;
+    final shape = Rect.fromCenter(
+      center: point,
+      width: radius * 2,
+      height: radius * 1.02,
+    );
+    canvas.drawOval(
+      shape.inflate(5),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            tint.withValues(alpha: life * .55),
+            tint.withValues(alpha: life * .15),
+            Colors.transparent,
+          ],
+          stops: const [0, .49, 1],
+        ).createShader(shape.inflate(5)),
+    );
+    final trace = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1 + life * 2
+      ..color = tint.withValues(alpha: life * .9);
+    for (var i = 0; i < 4; i++) {
+      canvas.drawArc(shape, i * math.pi / 2 + time, 1.1, false, trace);
     }
   }
 
   @override
   bool shouldRepaint(covariant _ImpactPainter old) =>
-      old.view != view || old.motion != motion || old.field.size != field.size;
+      old.view != view ||
+      old.previous != previous ||
+      old.motion != motion ||
+      old.field.size != field.size;
 }

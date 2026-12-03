@@ -42,6 +42,7 @@ class _DescentFightState extends State<DescentFight>
   int? _slot, _hover, _armed;
   bool _enemyPlan = false;
   bool _echoPlan = false;
+  bool _overloadPlan = false;
   bool _enemyHover = false;
   List<int> _targets = const [];
 
@@ -52,7 +53,8 @@ class _DescentFightState extends State<DescentFight>
   DescentCard? get _spec => _card == null ? null : widget.cards[_card! & 127];
   int? get _target =>
       _armed ?? _hover ?? (_targets.contains(noCell) ? noCell : null);
-  bool get _showEnemyPlan => _enemyPlan || (_enemyHover && !_echoPlan);
+  bool get _showEnemyPlan =>
+      _enemyPlan || (_enemyHover && !_echoPlan && !_overloadPlan);
   int? _healthLoss(DescentView? end) =>
       end == null ? null : math.max(0, _view.hp - end.hp);
 
@@ -85,14 +87,15 @@ class _DescentFightState extends State<DescentFight>
     });
     if (!heldOnly) {
       final prior = _previous!;
+      final opened = prior.gateA != _view.gateA || prior.gateB != _view.gateB;
+      final warped = _view.steps.any((step) => step.warp);
+      final burst = _view.events.any((event) => event.startsWith('裂门过载 · 双门'));
       final sound = switch (_view.phase) {
+        _ when burst => ShaftSound.overload,
         _ when prior.echoUses != _view.echoUses => ShaftSound.echo,
         DescentPhase.won || DescentPhase.draft => ShaftSound.reward,
-        _
-            when prior.gateA != _view.gateA ||
-                prior.gateB != _view.gateB ||
-                _view.steps.any((step) => step.warp) =>
-          ShaftSound.gate,
+        _ when warped => ShaftSound.warp,
+        _ when opened => ShaftSound.gate,
         _
             when _view.hp < prior.hp ||
                 _view.enemies.length < prior.enemies.length ||
@@ -105,7 +108,15 @@ class _DescentFightState extends State<DescentFight>
         _ => ShaftSound.turn,
       };
       widget.audio.play(sound);
+      if (sound != ShaftSound.reward &&
+          (_view.phase == DescentPhase.won ||
+              _view.phase == DescentPhase.draft)) {
+        widget.audio.play(ShaftSound.reward);
+      }
       final visibleMotion =
+          opened ||
+          _view.hp < prior.hp ||
+          (_view.round != prior.round && prior.vents.isNotEmpty) ||
           _view.steps.isNotEmpty ||
           _view.enemies.length != prior.enemies.length ||
           prior.enemies.any(
@@ -131,6 +142,7 @@ class _DescentFightState extends State<DescentFight>
     _targets = const [];
     _enemyPlan = false;
     _echoPlan = false;
+    _overloadPlan = false;
     _enemyHover = false;
   }
 
@@ -216,6 +228,19 @@ class _DescentFightState extends State<DescentFight>
       setState(() {
         _clear();
         _echoPlan = true;
+      });
+    }
+  }
+
+  void _planOverload() {
+    if (_overloadPlan) {
+      if (_campaign.apply(DescentCommand.overload)) {
+        unawaited(HapticFeedback.heavyImpact());
+      }
+    } else if (_campaign.forecast(DescentCommand.overload) != null) {
+      setState(() {
+        _clear();
+        _overloadPlan = true;
       });
     }
   }
@@ -311,11 +336,17 @@ class _DescentFightState extends State<DescentFight>
     final enemyPhase = _campaign.forecast(DescentCommand.pass);
     final target = _target;
     final echo = _echoPlan ? _campaign.forecast(DescentCommand.echo) : null;
+    final overload = _overloadPlan
+        ? _campaign.forecast(DescentCommand.overload)
+        : null;
     final shot = _slot == null || target == null
         ? null
         : _campaign.forecast(DescentCommand.play, _slot!, target);
-    final planned = echo ?? shot;
+    final planned = overload ?? echo ?? shot;
     final response = switch (planned?.phase) {
+      DescentPhase.fight when overload != null => _campaign.response(
+        DescentCommand.overload,
+      ),
       DescentPhase.fight when echo != null => _campaign.response(
         DescentCommand.echo,
       ),
@@ -331,6 +362,7 @@ class _DescentFightState extends State<DescentFight>
       view: _view,
       forecast: _showEnemyPlan ? enemyPhase : planned,
       echoPreview: echo != null,
+      overloadPreview: overload != null,
       previous: _previous,
       motion: _motion,
       legal: _targets,
@@ -360,6 +392,8 @@ class _DescentFightState extends State<DescentFight>
             _hold,
         const SingleActivator(LogicalKeyboardKey.keyE, includeRepeats: false):
             _planEcho,
+        const SingleActivator(LogicalKeyboardKey.keyQ, includeRepeats: false):
+            _planOverload,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _cycleTarget(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -370,7 +404,9 @@ class _DescentFightState extends State<DescentFight>
           LogicalKeyboardKey.enter,
           includeRepeats: false,
         ): () {
-          if (_echoPlan) {
+          if (_overloadPlan) {
+            _planOverload();
+          } else if (_echoPlan) {
             _planEcho();
           } else if (_target case final cell?) {
             _play(cell);
@@ -481,6 +517,17 @@ class _DescentFightState extends State<DescentFight>
               style: mono(11, color: danger),
             ),
           ),
+        if (_view.endless && _view.vents.isNotEmpty && wide)
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Tooltip(
+              message: terrainInfo(_view.terrain).$3,
+              child: Text(
+                terrainInfo(_view.terrain).$1,
+                style: mono(12, color: terrainInfo(_view.terrain).$2),
+              ),
+            ),
+          ),
         Text('第 ${_view.round} 回合', style: mono(12, color: copper)),
       ],
     ),
@@ -532,6 +579,10 @@ class _DescentFightState extends State<DescentFight>
         ),
       ),
     );
+    final canBurst =
+        _view.endless &&
+        _view.charge == 2 &&
+        _campaign.forecast(DescentCommand.overload) != null;
     return Padding(
       padding: const EdgeInsets.only(top: 5),
       child: SizedBox(
@@ -549,6 +600,30 @@ class _DescentFightState extends State<DescentFight>
               ),
             ] else
               Expanded(child: foldback),
+            if (_view.endless) ...[
+              const SizedBox(width: 6),
+              Tooltip(
+                message:
+                    '${canBurst
+                        ? overloadHelp
+                        : _view.charge < 2
+                        ? overloadHelp
+                        : '双门已蓄满。需要两端连通且有敌人在爆炸范围内。'} (Q)',
+                child: OutlinedButton(
+                  key: const ValueKey('descent-overload'),
+                  onPressed: canBurst ? _planOverload : null,
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 6),
+                    foregroundColor: _overloadPlan ? soot : flare,
+                    backgroundColor: _overloadPlan
+                        ? flare
+                        : flare.withValues(alpha: .09),
+                    side: BorderSide(color: canBurst ? flare : edge),
+                  ),
+                  child: Text(_overloadPlan ? '引爆' : '过载 ${_view.charge}/2'),
+                ),
+              ),
+            ],
             const SizedBox(width: 6),
             Tooltip(
               message: '预演敌方行动',
@@ -714,14 +789,18 @@ class _DescentFightState extends State<DescentFight>
         : plannedLoss > currentLoss
         ? danger
         : nickel;
-    final heading = _echoPlan
+    final heading = _overloadPlan
+        ? '裂门过载预演'
+        : _echoPlan
         ? '折返预演 · ${echoInfo(_view.echo).$1}'
         : _showEnemyPlan
         ? '敌方行动预演'
         : spec != null
         ? '${spec.name}${_card! >= 128 ? '+' : ''}'
         : '战况';
-    final text = _echoPlan
+    final text = _overloadPlan
+        ? '两端及相邻格受到 6 伤害，随后双门关闭。'
+        : _echoPlan
         ? (_view.enemies.any(
                 (enemy) =>
                     enemy.cell == _view.echoCell && enemy.id != _view.echoEnemy,
@@ -746,7 +825,9 @@ class _DescentFightState extends State<DescentFight>
     final lines = side ? events : events.reversed.take(1).toList();
     return DecoratedBox(
       decoration: shaftPanel(
-        tint: _echoPlan
+        tint: _overloadPlan
+            ? flare
+            : _echoPlan
             ? lilac
             : _showEnemyPlan
             ? copper
@@ -760,7 +841,11 @@ class _DescentFightState extends State<DescentFight>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (side || spec != null || _showEnemyPlan || _echoPlan)
+            if (side ||
+                spec != null ||
+                _showEnemyPlan ||
+                _echoPlan ||
+                _overloadPlan)
               Text(heading, style: display(side ? 20 : 14)),
             if (attackRisk != null)
               Text(attackRisk, style: mono(side ? 12 : 11, color: riskColor)),
@@ -812,14 +897,21 @@ class _DescentFightState extends State<DescentFight>
       return '折返已充能。预演返回落点与伤害，再决定是否动用。';
     }
     if (_view.vents.isNotEmpty) {
+      if (_view.endless) return terrainInfo(_view.terrain).$3;
       return '炉口会在敌人行动后喷发。让敌人停在橙色格上，可造成 4 伤害。';
     }
-    if (_view.row == 0 && _view.round == 1 && _view.gateB == noCell) {
+    if (_view.sector <= 1 &&
+        _view.row == 0 &&
+        _view.round == 1 &&
+        _view.gateB == noCell) {
       return _view.gateA == noCell
           ? '选「刻门」，在猎犬靠入口一侧的空格放第一端。'
           : '再刻一端。之后用「牵索」把猎犬拉进门，或等它自己走进去。';
     }
-    if (_view.row == 0 && _view.round == 1 && !_view.refund) {
+    if (_view.sector <= 1 &&
+        _view.row == 0 &&
+        _view.round == 1 &&
+        !_view.refund) {
       return '用「牵索」或「震针」把敌人推拉进裂门。主动触发可返还 1 能量。';
     }
     return _view.gateB == noCell

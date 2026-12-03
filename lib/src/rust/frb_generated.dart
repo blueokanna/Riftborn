@@ -74,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -2006793596;
+  int get rustContentHash => -646841705;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -196,6 +196,12 @@ abstract class RustLibApi extends BaseApi {
     required DescentEcho echo,
   });
 
+  Descent crateApiDescentNewEndlessDescent({
+    required int seed,
+    required int kit,
+    required DescentEcho echo,
+  });
+
   LocalIdentity? crateApiLocalIdentityNewLocalIdentity();
 
   RiftBattle crateApiBattleNewRiftBattle({
@@ -203,6 +209,13 @@ abstract class RustLibApi extends BaseApi {
     required int deckA,
     required int deckB,
     required int seed,
+  });
+
+  Descent? crateApiDescentRestoreEndlessDescent({
+    required int seed,
+    required int kit,
+    required DescentEcho echo,
+    required DescentCheckpoint checkpoint,
   });
 
   Duel crateApiDuelStartDuel({
@@ -1105,12 +1118,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Descent crateApiDescentNewEndlessDescent({
+    required int seed,
+    required int kit,
+    required DescentEcho echo,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(seed, serializer);
+          sse_encode_u_8(kit, serializer);
+          sse_encode_descent_echo(echo, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDescentNewEndlessDescentConstMeta,
+        argValues: [seed, kit, echo],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDescentNewEndlessDescentConstMeta =>
+      const TaskConstMeta(
+        debugName: "new_endless_descent",
+        argNames: ["seed", "kit", "echo"],
+      );
+
+  @override
   LocalIdentity? crateApiLocalIdentityNewLocalIdentity() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_local_identity,
@@ -1141,7 +1187,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_8(deckA, serializer);
           sse_encode_u_8(deckB, serializer);
           sse_encode_u_32(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1162,6 +1208,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Descent? crateApiDescentRestoreEndlessDescent({
+    required int seed,
+    required int kit,
+    required DescentEcho echo,
+    required DescentCheckpoint checkpoint,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(seed, serializer);
+          sse_encode_u_8(kit, serializer);
+          sse_encode_descent_echo(echo, serializer);
+          sse_encode_box_autoadd_descent_checkpoint(checkpoint, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDescentRestoreEndlessDescentConstMeta,
+        argValues: [seed, kit, echo, checkpoint],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDescentRestoreEndlessDescentConstMeta =>
+      const TaskConstMeta(
+        debugName: "restore_endless_descent",
+        argNames: ["seed", "kit", "echo", "checkpoint"],
+      );
+
+  @override
   Duel crateApiDuelStartDuel({
     required bool solo,
     required int first,
@@ -1176,7 +1257,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_8(first, serializer);
           sse_encode_u_8(second, serializer);
           sse_encode_u_32(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1202,7 +1283,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1225,7 +1306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_template,
@@ -1497,9 +1578,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Descent
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+      raw,
+    );
+  }
+
+  @protected
   BattleView dco_decode_box_autoadd_battle_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_battle_view(raw);
+  }
+
+  @protected
+  DescentCheckpoint dco_decode_box_autoadd_descent_checkpoint(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_descent_checkpoint(raw);
   }
 
   @protected
@@ -1548,6 +1646,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       art: dco_decode_u_8(arr[4]),
       target: dco_decode_descent_target(arr[5]),
       school: dco_decode_u_8(arr[6]),
+    );
+  }
+
+  @protected
+  DescentCheckpoint dco_decode_descent_checkpoint(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return DescentCheckpoint(
+      sector: dco_decode_u_32(arr[0]),
+      hp: dco_decode_u_8(arr[1]),
+      deck: dco_decode_list_prim_u_8_strict(arr[2]),
+      relics: dco_decode_list_prim_u_8_strict(arr[3]),
+      wins: dco_decode_u_32(arr[4]),
+      echoUses: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -1636,46 +1750,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DescentTerrain dco_decode_descent_terrain(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DescentTerrain.values[raw as int];
+  }
+
+  @protected
   DescentView dco_decode_descent_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 34)
-      throw Exception('unexpected arr length: expect 34 but see ${arr.length}');
+    if (arr.length != 37)
+      throw Exception('unexpected arr length: expect 37 but see ${arr.length}');
     return DescentView(
       phase: dco_decode_descent_phase(arr[0]),
       seed: dco_decode_u_32(arr[1]),
       kit: dco_decode_u_8(arr[2]),
-      revision: dco_decode_u_16(arr[3]),
-      row: dco_decode_u_8(arr[4]),
-      route: dco_decode_list_descent_node(arr[5]),
-      routeNames: dco_decode_list_String(arr[6]),
-      path: dco_decode_list_prim_u_8_strict(arr[7]),
-      deck: dco_decode_list_prim_u_8_strict(arr[8]),
-      hand: dco_decode_list_prim_u_8_strict(arr[9]),
-      draft: dco_decode_list_prim_u_8_strict(arr[10]),
-      relics: dco_decode_list_prim_u_8_strict(arr[11]),
-      hp: dco_decode_u_8(arr[12]),
-      maxHp: dco_decode_u_8(arr[13]),
-      guard: dco_decode_u_8(arr[14]),
-      energy: dco_decode_u_8(arr[15]),
-      round: dco_decode_u_8(arr[16]),
-      draw: dco_decode_u_8(arr[17]),
-      discard: dco_decode_u_8(arr[18]),
-      hold: dco_decode_u_8(arr[19]),
-      gateA: dco_decode_u_8(arr[20]),
-      gateB: dco_decode_u_8(arr[21]),
-      vents: dco_decode_list_prim_u_8_strict(arr[22]),
-      refund: dco_decode_bool(arr[23]),
-      echo: dco_decode_descent_echo(arr[24]),
-      echoEnemy: dco_decode_u_8(arr[25]),
-      echoCell: dco_decode_u_8(arr[26]),
-      echoSpent: dco_decode_bool(arr[27]),
-      echoUses: dco_decode_u_16(arr[28]),
-      enemies: dco_decode_list_descent_enemy(arr[29]),
-      steps: dco_decode_list_descent_step(arr[30]),
-      events: dco_decode_list_String(arr[31]),
-      wave: dco_decode_String(arr[32]),
-      wins: dco_decode_u_8(arr[33]),
+      revision: dco_decode_u_32(arr[3]),
+      sector: dco_decode_u_32(arr[4]),
+      row: dco_decode_u_8(arr[5]),
+      route: dco_decode_list_descent_node(arr[6]),
+      routeNames: dco_decode_list_String(arr[7]),
+      path: dco_decode_list_prim_u_8_strict(arr[8]),
+      deck: dco_decode_list_prim_u_8_strict(arr[9]),
+      hand: dco_decode_list_prim_u_8_strict(arr[10]),
+      draft: dco_decode_list_prim_u_8_strict(arr[11]),
+      relics: dco_decode_list_prim_u_8_strict(arr[12]),
+      hp: dco_decode_u_8(arr[13]),
+      maxHp: dco_decode_u_8(arr[14]),
+      guard: dco_decode_u_8(arr[15]),
+      energy: dco_decode_u_8(arr[16]),
+      round: dco_decode_u_8(arr[17]),
+      draw: dco_decode_u_8(arr[18]),
+      discard: dco_decode_u_8(arr[19]),
+      hold: dco_decode_u_8(arr[20]),
+      gateA: dco_decode_u_8(arr[21]),
+      gateB: dco_decode_u_8(arr[22]),
+      vents: dco_decode_list_prim_u_8_strict(arr[23]),
+      terrain: dco_decode_descent_terrain(arr[24]),
+      charge: dco_decode_u_8(arr[25]),
+      refund: dco_decode_bool(arr[26]),
+      echo: dco_decode_descent_echo(arr[27]),
+      echoEnemy: dco_decode_u_8(arr[28]),
+      echoCell: dco_decode_u_8(arr[29]),
+      echoSpent: dco_decode_bool(arr[30]),
+      echoUses: dco_decode_u_32(arr[31]),
+      enemies: dco_decode_list_descent_enemy(arr[32]),
+      steps: dco_decode_list_descent_step(arr[33]),
+      events: dco_decode_list_String(arr[34]),
+      wave: dco_decode_String(arr[35]),
+      wins: dco_decode_u_32(arr[36]),
     );
   }
 
@@ -1895,6 +2018,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       y: dco_decode_i_8(arr[4]),
       rotation: dco_decode_u_8(arr[5]),
     );
+  }
+
+  @protected
+  Descent?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+            raw,
+          );
   }
 
   @protected
@@ -2308,9 +2444,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Descent
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+      deserializer,
+    ));
+  }
+
+  @protected
   BattleView sse_decode_box_autoadd_battle_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_battle_view(deserializer));
+  }
+
+  @protected
+  DescentCheckpoint sse_decode_box_autoadd_descent_checkpoint(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_descent_checkpoint(deserializer));
   }
 
   @protected
@@ -2368,6 +2523,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       art: var_art,
       target: var_target,
       school: var_school,
+    );
+  }
+
+  @protected
+  DescentCheckpoint sse_decode_descent_checkpoint(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sector = sse_decode_u_32(deserializer);
+    var var_hp = sse_decode_u_8(deserializer);
+    var var_deck = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_relics = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_wins = sse_decode_u_32(deserializer);
+    var var_echoUses = sse_decode_u_32(deserializer);
+    return DescentCheckpoint(
+      sector: var_sector,
+      hp: var_hp,
+      deck: var_deck,
+      relics: var_relics,
+      wins: var_wins,
+      echoUses: var_echoUses,
     );
   }
 
@@ -2463,12 +2639,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DescentTerrain sse_decode_descent_terrain(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return DescentTerrain.values[inner];
+  }
+
+  @protected
   DescentView sse_decode_descent_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_phase = sse_decode_descent_phase(deserializer);
     var var_seed = sse_decode_u_32(deserializer);
     var var_kit = sse_decode_u_8(deserializer);
-    var var_revision = sse_decode_u_16(deserializer);
+    var var_revision = sse_decode_u_32(deserializer);
+    var var_sector = sse_decode_u_32(deserializer);
     var var_row = sse_decode_u_8(deserializer);
     var var_route = sse_decode_list_descent_node(deserializer);
     var var_routeNames = sse_decode_list_String(deserializer);
@@ -2488,22 +2672,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_gateA = sse_decode_u_8(deserializer);
     var var_gateB = sse_decode_u_8(deserializer);
     var var_vents = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_terrain = sse_decode_descent_terrain(deserializer);
+    var var_charge = sse_decode_u_8(deserializer);
     var var_refund = sse_decode_bool(deserializer);
     var var_echo = sse_decode_descent_echo(deserializer);
     var var_echoEnemy = sse_decode_u_8(deserializer);
     var var_echoCell = sse_decode_u_8(deserializer);
     var var_echoSpent = sse_decode_bool(deserializer);
-    var var_echoUses = sse_decode_u_16(deserializer);
+    var var_echoUses = sse_decode_u_32(deserializer);
     var var_enemies = sse_decode_list_descent_enemy(deserializer);
     var var_steps = sse_decode_list_descent_step(deserializer);
     var var_events = sse_decode_list_String(deserializer);
     var var_wave = sse_decode_String(deserializer);
-    var var_wins = sse_decode_u_8(deserializer);
+    var var_wins = sse_decode_u_32(deserializer);
     return DescentView(
       phase: var_phase,
       seed: var_seed,
       kit: var_kit,
       revision: var_revision,
+      sector: var_sector,
       row: var_row,
       route: var_route,
       routeNames: var_routeNames,
@@ -2523,6 +2710,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       gateA: var_gateA,
       gateB: var_gateB,
       vents: var_vents,
+      terrain: var_terrain,
+      charge: var_charge,
       refund: var_refund,
       echo: var_echo,
       echoEnemy: var_echoEnemy,
@@ -2862,6 +3051,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       y: var_y,
       rotation: var_rotation,
     );
+  }
+
+  @protected
+  Descent?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -3289,12 +3494,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    Descent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+      self,
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_box_autoadd_battle_view(
     BattleView self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_battle_view(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_descent_checkpoint(
+    DescentCheckpoint self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_descent_checkpoint(self, serializer);
   }
 
   @protected
@@ -3340,6 +3567,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_8(self.art, serializer);
     sse_encode_descent_target(self.target, serializer);
     sse_encode_u_8(self.school, serializer);
+  }
+
+  @protected
+  void sse_encode_descent_checkpoint(
+    DescentCheckpoint self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.sector, serializer);
+    sse_encode_u_8(self.hp, serializer);
+    sse_encode_list_prim_u_8_strict(self.deck, serializer);
+    sse_encode_list_prim_u_8_strict(self.relics, serializer);
+    sse_encode_u_32(self.wins, serializer);
+    sse_encode_u_32(self.echoUses, serializer);
   }
 
   @protected
@@ -3415,12 +3656,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_descent_terrain(
+    DescentTerrain self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_descent_view(DescentView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_descent_phase(self.phase, serializer);
     sse_encode_u_32(self.seed, serializer);
     sse_encode_u_8(self.kit, serializer);
-    sse_encode_u_16(self.revision, serializer);
+    sse_encode_u_32(self.revision, serializer);
+    sse_encode_u_32(self.sector, serializer);
     sse_encode_u_8(self.row, serializer);
     sse_encode_list_descent_node(self.route, serializer);
     sse_encode_list_String(self.routeNames, serializer);
@@ -3440,17 +3691,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_8(self.gateA, serializer);
     sse_encode_u_8(self.gateB, serializer);
     sse_encode_list_prim_u_8_strict(self.vents, serializer);
+    sse_encode_descent_terrain(self.terrain, serializer);
+    sse_encode_u_8(self.charge, serializer);
     sse_encode_bool(self.refund, serializer);
     sse_encode_descent_echo(self.echo, serializer);
     sse_encode_u_8(self.echoEnemy, serializer);
     sse_encode_u_8(self.echoCell, serializer);
     sse_encode_bool(self.echoSpent, serializer);
-    sse_encode_u_16(self.echoUses, serializer);
+    sse_encode_u_32(self.echoUses, serializer);
     sse_encode_list_descent_enemy(self.enemies, serializer);
     sse_encode_list_descent_step(self.steps, serializer);
     sse_encode_list_String(self.events, serializer);
     sse_encode_String(self.wave, serializer);
-    sse_encode_u_8(self.wins, serializer);
+    sse_encode_u_32(self.wins, serializer);
   }
 
   @protected
@@ -3729,6 +3982,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_8(self.x, serializer);
     sse_encode_i_8(self.y, serializer);
     sse_encode_u_8(self.rotation, serializer);
+  }
+
+  @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+    Descent? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDescent(
+        self,
+        serializer,
+      );
+    }
   }
 
   @protected

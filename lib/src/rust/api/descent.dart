@@ -8,7 +8,29 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `battle`, `block`, `clean_up`, `current_node`, `deal`, `draw`, `echo`, `encounter`, `enemy_turn`, `find_mut`, `find`, `flux`, `has`, `lane_targets`, `leave_node`, `lose`, `move_enemy`, `note`, `occupant`, `offer_relics`, `open`, `play`, `random`, `shuffle`, `slide`, `spawn`, `stagger`, `start_round`, `strip_guard`, `travel`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`
+
+Descent newEndlessDescent({
+  required int seed,
+  required int kit,
+  required DescentEcho echo,
+}) => RustLib.instance.api.crateApiDescentNewEndlessDescent(
+  seed: seed,
+  kit: kit,
+  echo: echo,
+);
+
+Descent? restoreEndlessDescent({
+  required int seed,
+  required int kit,
+  required DescentEcho echo,
+  required DescentCheckpoint checkpoint,
+}) => RustLib.instance.api.crateApiDescentRestoreEndlessDescent(
+  seed: seed,
+  kit: kit,
+  echo: echo,
+  checkpoint: checkpoint,
+);
 
 List<DescentCard> descentCards() =>
     RustLib.instance.api.crateApiDescentDescentCards();
@@ -100,6 +122,45 @@ class DescentCard {
           school == other.school;
 }
 
+class DescentCheckpoint {
+  final int sector;
+  final int hp;
+  final Uint8List deck;
+  final Uint8List relics;
+  final int wins;
+  final int echoUses;
+
+  const DescentCheckpoint({
+    required this.sector,
+    required this.hp,
+    required this.deck,
+    required this.relics,
+    required this.wins,
+    required this.echoUses,
+  });
+
+  @override
+  int get hashCode =>
+      sector.hashCode ^
+      hp.hashCode ^
+      deck.hashCode ^
+      relics.hashCode ^
+      wins.hashCode ^
+      echoUses.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DescentCheckpoint &&
+          runtimeType == other.runtimeType &&
+          sector == other.sector &&
+          hp == other.hp &&
+          deck == other.deck &&
+          relics == other.relics &&
+          wins == other.wins &&
+          echoUses == other.echoUses;
+}
+
 enum DescentCommand {
   travel,
   play,
@@ -111,6 +172,7 @@ enum DescentCommand {
   remove,
   hold,
   echo,
+  overload,
 }
 
 enum DescentEcho { sweep, break_, ward }
@@ -231,11 +293,14 @@ class DescentStep {
 
 enum DescentTarget { empty, enemy, lane, selfTarget }
 
+enum DescentTerrain { plain, furnace, current, crystal }
+
 class DescentView {
   final DescentPhase phase;
   final int seed;
   final int kit;
   final int revision;
+  final int sector;
   final int row;
   final List<DescentNode> route;
   final List<String> routeNames;
@@ -255,6 +320,8 @@ class DescentView {
   final int gateA;
   final int gateB;
   final Uint8List vents;
+  final DescentTerrain terrain;
+  final int charge;
   final bool refund;
   final DescentEcho echo;
   final int echoEnemy;
@@ -272,6 +339,7 @@ class DescentView {
     required this.seed,
     required this.kit,
     required this.revision,
+    required this.sector,
     required this.row,
     required this.route,
     required this.routeNames,
@@ -291,6 +359,8 @@ class DescentView {
     required this.gateA,
     required this.gateB,
     required this.vents,
+    required this.terrain,
+    required this.charge,
     required this.refund,
     required this.echo,
     required this.echoEnemy,
@@ -310,6 +380,7 @@ class DescentView {
       seed.hashCode ^
       kit.hashCode ^
       revision.hashCode ^
+      sector.hashCode ^
       row.hashCode ^
       route.hashCode ^
       routeNames.hashCode ^
@@ -329,6 +400,8 @@ class DescentView {
       gateA.hashCode ^
       gateB.hashCode ^
       vents.hashCode ^
+      terrain.hashCode ^
+      charge.hashCode ^
       refund.hashCode ^
       echo.hashCode ^
       echoEnemy.hashCode ^
@@ -350,6 +423,7 @@ class DescentView {
           seed == other.seed &&
           kit == other.kit &&
           revision == other.revision &&
+          sector == other.sector &&
           row == other.row &&
           route == other.route &&
           routeNames == other.routeNames &&
@@ -369,6 +443,8 @@ class DescentView {
           gateA == other.gateA &&
           gateB == other.gateB &&
           vents == other.vents &&
+          terrain == other.terrain &&
+          charge == other.charge &&
           refund == other.refund &&
           echo == other.echo &&
           echoEnemy == other.echoEnemy &&

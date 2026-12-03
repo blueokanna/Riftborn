@@ -1,7 +1,7 @@
 name: riftborn
 description: 隙生 · 围绕裂门导流的原创卡牌战术游戏
 publish_to: none
-version: 3.2.1+8
+version: 4.0.0+9
 environment:
   sdk: ^3.13.7
   flutter: '>=3.47.9'

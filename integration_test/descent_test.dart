@@ -21,6 +21,48 @@ void main() {
     if (!RustLib.instance.initialized) await RustLib.init();
   });
 
+  testWidgets('Endless opens the next sector checkpoint on a narrow display', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final store = _MemoryStore();
+    const storageKey = 'riftborn.descent.endless';
+    await tester.pumpWidget(Riftborn(store: store));
+    await waitFor(tester, () => key('descent-endless').evaluate().isNotEmpty);
+    await press(tester, key('descent-endless'));
+    await press(tester, key('descent-kit-confirm'));
+    await waitFor(tester, () => find.text('第 1 井区').evaluate().isNotEmpty);
+    expect(find.text('深度 1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await store.setString(
+      storageKey,
+      '["endless-v1",42,0,[],0,[2,23,[0,0,1,1,2,3,4,5,6,135],[1],4,3]]',
+    );
+    await tester.pumpWidget(Riftborn(store: store));
+    await waitFor(tester, () => find.text('继续下潜 · 深度 6').evaluate().isNotEmpty);
+    await press(tester, key('descent-endless'));
+    expect(find.text('第 2 井区'), findsOneWidget);
+    await press(tester, key('descent-travel'));
+    expect(key('descent-overload'), findsOneWidget);
+    expect(find.text('第 1 回合'), findsOneWidget);
+    await press(tester, key('descent-pass'));
+    final resumed = await DescentArchive(
+      store,
+      storageKey: storageKey,
+      endless: true,
+    ).restore();
+    expect(resumed?.view.sector, 2);
+    expect(resumed?.view.round, 2);
+    expect(resumed?.view.relics, [1]);
+    resumed?.dispose();
+    expect(await store.getString(DescentArchive.key), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Desktop previews a two-gate combo and its foldback, then restores both',
     (tester) async {

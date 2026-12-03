@@ -120,7 +120,7 @@ class _DescentRunState extends State<DescentRun> {
       final fighting = _shown == DescentPhase.fight;
       final page = switch (_shown) {
         DescentPhase.route => ShaftRoute(
-          key: ValueKey(view.row),
+          key: ValueKey((view.sector, view.row)),
           campaign: campaign,
           relics: relics,
         ),
@@ -129,8 +129,14 @@ class _DescentRunState extends State<DescentRun> {
           cards: cards,
           audio: audio,
         ),
-        DescentPhase.draft || DescentPhase.relic || DescentPhase.camp =>
-          _StopPage(campaign: campaign, cards: cards, relics: relics),
+        DescentPhase.draft ||
+        DescentPhase.relic ||
+        DescentPhase.camp => _StopPage(
+          key: ValueKey(_shown),
+          campaign: campaign,
+          cards: cards,
+          relics: relics,
+        ),
         DescentPhase.won || DescentPhase.lost =>
           drill == null
               ? _RunEnd(view: view, shift: shift)
@@ -186,6 +192,8 @@ class _DescentRunState extends State<DescentRun> {
                                   child: Text(
                                     drill != null
                                         ? drill.title
+                                        : view.endless
+                                        ? '无尽下潜 · ${view.depthLabel}'
                                         : shift == null
                                         ? '隙生 / 裂门之下'
                                         : '每日轮值 · ${shift!.label}',
@@ -237,7 +245,21 @@ class _DescentRunState extends State<DescentRun> {
                         Expanded(
                           child: SizedBox.expand(
                             key: ValueKey(_shown),
-                            child: page,
+                            child:
+                                MediaQuery.disableAnimationsOf(context) ||
+                                    fighting
+                                ? page
+                                : TweenAnimationBuilder<double>(
+                                    duration: const Duration(milliseconds: 260),
+                                    tween: Tween(begin: 0, end: 1),
+                                    curve: Curves.easeOutCubic,
+                                    child: page,
+                                    builder: (_, value, child) =>
+                                        Transform.translate(
+                                          offset: Offset(0, 10 * (1 - value)),
+                                          child: child,
+                                        ),
+                                  ),
                           ),
                         ),
                       ],
@@ -299,6 +321,7 @@ class _DrillEnd extends StatelessWidget {
 
 class _StopPage extends StatefulWidget {
   const _StopPage({
+    super.key,
     required this.campaign,
     required this.cards,
     required this.relics,
@@ -320,6 +343,8 @@ class _StopPageState extends State<_StopPage> {
     final phase = view.phase;
     final camp = phase == DescentPhase.camp;
     final relic = phase == DescentPhase.relic;
+    final full = view.endless && view.deck.length >= endlessDeckLimit;
+    final breach = view.endless && view.row == view.sectorRows - 1;
     final ids = camp ? view.deck : view.draft;
     final choice = _selected;
     final id = choice == null || choice >= ids.length ? null : ids[choice];
@@ -341,6 +366,8 @@ class _StopPageState extends State<_StopPage> {
                           ? '维修台'
                           : relic
                           ? '封存遗物'
+                          : breach
+                          ? '司闸已击破'
                           : '缴获工具',
                       style: display(wide ? 39 : 27),
                     ),
@@ -350,6 +377,8 @@ class _StopPageState extends State<_StopPage> {
                           ? '在下一段下井之前，只能在这里做一件事。'
                           : relic
                           ? '选一件带走。效果持续到远征结束。'
+                          : breach
+                          ? '司闸留下了强化卡。进入下一井区时恢复 12 点生命。'
                           : '挑选一张加入牌组，或者带着现有工具继续。',
                       style: const TextStyle(color: nickel, fontSize: 14),
                     ),
@@ -429,11 +458,17 @@ class _StopPageState extends State<_StopPage> {
                           ),
                         ] else ...[
                           ShaftButton(
-                            relic ? '带走遗物' : '加入牌组',
+                            relic
+                                ? '带走遗物'
+                                : full
+                                ? '替换牌组中的牌'
+                                : '加入牌组',
                             primary: true,
                             icon: Icons.add,
                             onPressed: choice == null
                                 ? null
+                                : !relic && full
+                                ? () => _replace(choice)
                                 : () => widget.campaign.apply(
                                     relic
                                         ? DescentCommand.relic
@@ -458,6 +493,28 @@ class _StopPageState extends State<_StopPage> {
         );
       },
     );
+  }
+
+  Future<void> _replace(int choice) async {
+    final revision = view.revision;
+    final slot = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('选择要替换的牌'),
+        children: [
+          for (final (index, id) in view.deck.indexed)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, index),
+              child: Text(
+                '${index + 1}  ${widget.cards[id & 127].name}${id >= 128 ? '+' : ''}',
+              ),
+            ),
+        ],
+      ),
+    );
+    if (mounted && slot != null && revision == view.revision) {
+      widget.campaign.apply(DescentCommand.draft, choice, slot);
+    }
   }
 
   Widget _relic(int id, int index) => Material(
@@ -551,7 +608,7 @@ class _RunEnd extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              '深度 ${view.row + 1} / 7　·　击败 ${view.wins} 组敌人　·　${view.relics.length} 件遗物',
+              '${view.depthLabel}　·　击败 ${view.wins} 组敌人　·　${view.relics.length} 件遗物',
               textAlign: TextAlign.center,
               style: const TextStyle(color: nickel),
             ),

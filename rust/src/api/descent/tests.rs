@@ -217,6 +217,122 @@ fn vents_damage_enemies_that_finish_their_march_on_a_warned_cell() {
     assert_eq!(game.view.vents, vec![3, 7]);
 }
 
+#[test]
+fn endless_overload_previews_area_damage_without_double_hitting() {
+    let mut game = new_endless_descent(42, 0, DescentEcho::Sweep);
+    assert!(game.apply(Action::Travel, 1, NEVER));
+    game.view.enemies.clear();
+    game.next_enemy = 0;
+    game.spawn(0, 1, 5);
+    game.spawn(1, 7, 5);
+    game.spawn(2, 11, 5);
+    game.view.gate_a = 1;
+    game.view.gate_b = 7;
+
+    assert!(game.flux(0, 1, true));
+    assert_eq!(game.view.charge, 1);
+    assert!(!game.apply(Action::Overload, NEVER, NEVER));
+    assert!(game.flux(0, 1, true));
+    assert_eq!(game.view.charge, 2);
+    game.view.enemies[0].cell = 4;
+    let expected = game.preview(Action::Overload, NEVER, NEVER).unwrap();
+    assert_eq!(expected.enemies[0].hp, 2);
+    assert_eq!(expected.enemies[1].hp, 3);
+    assert_eq!(expected.enemies[2].hp, game.view.enemies[2].hp);
+    assert_eq!(game.view.gate_a, 1);
+    assert!(game.apply(Action::Overload, NEVER, NEVER));
+    assert_eq!(game.view.events, expected.events);
+    assert_eq!(
+        (game.view.gate_a, game.view.gate_b, game.view.charge),
+        (NEVER, NEVER, 0)
+    );
+}
+
+#[test]
+fn endless_boss_loot_keeps_the_deck_and_rebuilds_the_next_area_from_checkpoint() {
+    let mut game = new_endless_descent(886, 1, DescentEcho::Ward);
+    let mut seen = HashSet::new();
+    for sector in 1..=20 {
+        let route = game.view.route_names.clone();
+        let mut formations = Vec::new();
+        for lane in 0..3 {
+            let site = game.preview(Action::Travel, lane, NEVER).unwrap();
+            formations.push(
+                site.enemies
+                    .iter()
+                    .map(|e| (e.kind, e.cell))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        assert!(seen.insert((route, formations)));
+        game.view.row = 4;
+        game.view.path = vec![1; 4];
+        assert!(!game.apply(Action::Travel, 0, NEVER));
+        assert!(game.apply(Action::Travel, 1, NEVER));
+        assert_eq!(game.view.enemies[0].kind, 5);
+        game.view.hp = 13;
+        game.view.enemies.clear();
+        game.clean_up();
+        assert!(game.view.phase == DescentPhase::Draft);
+        assert!(game.view.draft.iter().all(|&card| card >= 128));
+        game.view.deck.resize(ENDLESS_DECK_LIMIT, 4);
+        assert!(!game.apply(Action::Draft, 0, NEVER));
+        assert!(game.apply(Action::Draft, 0, 17));
+        assert_eq!(game.view.deck.len(), ENDLESS_DECK_LIMIT);
+        assert!(game.view.deck[17] >= 128);
+        if game.view.phase == DescentPhase::Relic {
+            assert!(game.apply(Action::Relic, 0, NEVER));
+        }
+        assert_eq!(game.view.sector, sector + 1);
+        assert_eq!(game.view.row, 0);
+        assert_eq!(game.view.wins, sector);
+
+        let resumed = restore_endless_descent(
+            game.view.seed,
+            game.view.kit,
+            game.view.echo,
+            DescentCheckpoint {
+                sector: game.view.sector,
+                hp: game.view.hp,
+                deck: game.view.deck.clone(),
+                relics: game.view.relics.clone(),
+                wins: game.view.wins,
+                echo_uses: game.view.echo_uses,
+            },
+        )
+        .unwrap();
+        let a = game.preview(Action::Travel, 1, NEVER).unwrap();
+        let b = resumed.preview(Action::Travel, 1, NEVER).unwrap();
+        assert_eq!(a.route_names, b.route_names);
+        assert_eq!(a.hand, b.hand);
+        assert_eq!(a.hp, b.hp);
+        assert_eq!(a.terrain, b.terrain);
+        assert_eq!(a.vents, b.vents);
+    }
+}
+
+#[test]
+fn endless_terrain_moves_through_gates_and_exposes_after_stripping_guard() {
+    let mut game = new_endless_descent(88, 0, DescentEcho::Break);
+    assert!(game.apply(Action::Travel, 1, NEVER));
+    game.view.enemies.truncate(1);
+    game.view.enemies[0].cell = 6;
+    game.view.enemies[0].hp = 9;
+    game.view.terrain = DescentTerrain::Current;
+    game.view.vents = vec![6, 8];
+    game.view.gate_a = 3;
+    game.view.gate_b = 8;
+    game.trigger_terrain();
+    assert_eq!(game.view.enemies[0].cell, 8);
+    assert_eq!(game.view.enemies[0].hp, 7);
+    assert_eq!(game.view.charge, 0);
+    game.view.enemies[0].guard = 8;
+    game.view.terrain = DescentTerrain::Crystal;
+    game.trigger_terrain();
+    let foe = &game.view.enemies[0];
+    assert_eq!((foe.guard, foe.hp, foe.exposed), (0, 5, true));
+}
+
 fn board_value(game: &Descent) -> i32 {
     let view = &game.view;
     let enemies = view
@@ -268,7 +384,10 @@ fn play_round(game: &Descent) -> Descent {
                         .into_iter()
                         .map(move |target| (Action::Play, slot, target))
                 })
-                .chain([(Action::Echo, NEVER, NEVER)]);
+                .chain([
+                    (Action::Echo, NEVER, NEVER),
+                    (Action::Overload, NEVER, NEVER),
+                ]);
             for (command, slot, target) in actions {
                 let mut attempt = state.clone();
                 if !attempt.apply(command, slot, target) {
@@ -320,6 +439,44 @@ fn play_round(game: &Descent) -> Descent {
             .collect();
     }
     best.unwrap().1
+}
+
+#[test]
+fn seeded_endless_run_can_fight_through_two_wardens() {
+    let mut game = new_endless_descent(42, 0, DescentEcho::Sweep);
+    while game.view.sector < 3 {
+        match game.view.phase {
+            DescentPhase::Route => {
+                let lane = (0..LANES)
+                    .filter_map(|lane| game.preview(Action::Travel, lane, NEVER).map(|v| (lane, v)))
+                    .max_by_key(|(_, next)| match next.phase {
+                        DescentPhase::Camp => 10,
+                        DescentPhase::Relic => 9,
+                        _ => 8 - next.enemies.len(),
+                    })
+                    .unwrap()
+                    .0;
+                assert!(game.apply(Action::Travel, lane, NEVER));
+            }
+            DescentPhase::Fight => game = play_round(&game),
+            DescentPhase::Draft => {
+                let pick = game
+                    .view
+                    .draft
+                    .iter()
+                    .position(|card| [5, 11, 16].contains(&(card & 127)));
+                assert!(game.apply(Action::Draft, pick.map_or(NEVER, |i| i as u8), NEVER));
+            }
+            DescentPhase::Relic => assert!(game.apply(Action::Relic, 0, NEVER)),
+            DescentPhase::Camp => assert!(game.apply(Action::Heal, NEVER, NEVER)),
+            _ => panic!(
+                "Endless run ended at sector {} row {}",
+                game.view.sector, game.view.row
+            ),
+        }
+        assert!(game.view.revision < 800);
+    }
+    assert!(game.view.wins >= 4);
 }
 
 #[test]

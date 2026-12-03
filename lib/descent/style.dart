@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../src/rust/api/descent.dart';
+import 'campaign.dart';
 
 const soot = Color(0xff091112);
 const iron = Color(0xff152021);
@@ -11,9 +12,39 @@ const jade = Color(0xff91f7d2);
 const copper = Color(0xffffc487);
 const danger = Color(0xffff907b);
 const lilac = Color(0xffc8b3ff);
+const cobalt = Color(0xff7fdfff);
+const flare = Color(0xffff9bc7);
 
-const shaftArt = 'assets/descent/shaft.webp';
-const tracksArt = 'assets/descent/tracks.webp';
+(String, Color, String) terrainInfo(DescentTerrain terrain) =>
+    switch (terrain) {
+      DescentTerrain.plain => ('断栈', jade, '地形稳定，可集中布置裂门。'),
+      DescentTerrain.furnace => ('熔脉', copper, '敌方行动后，熔脉对停在橙色标记上的敌人造成 4 伤害。'),
+      DescentTerrain.current => (
+        '逆流',
+        cobalt,
+        '敌方行动后，蓝色标记把敌人朝入口拉 1 格，也能把敌人送进裂门。',
+      ),
+      DescentTerrain.crystal => ('鸣晶', lilac, '敌方行动后，紫色标记清除敌人护甲、造成 2 伤害并暴露破绽。'),
+    };
+
+const overloadHelp = '主动触发裂门两次后，可引爆两端。爆炸对端点及相邻格的敌人造成 6 伤害，并拆除双门。';
+
+const shaftArt = 'assets/descent/shaft-lit.webp';
+const terrainArt = [
+  'assets/descent/track-shaft.webp',
+  'assets/descent/track-furnace.webp',
+  'assets/descent/track-current.webp',
+  'assets/descent/track-crystal.webp',
+];
+
+String boardArt(DescentView view) =>
+    terrainArt[view.endless
+        ? view.terrain.index
+        : view.row == 3
+        ? 1
+        : view.row == 6
+        ? 3
+        : 0];
 
 String foeArt(int kind) => 'assets/descent/foe-$kind.webp';
 String cardArt(int id) => switch (id) {
@@ -339,6 +370,7 @@ Future<void> showDescentRules(BuildContext context) => showDialog<void>(
           '你主动送进裂门的第一名存活敌人会留下折返印记。花 1 能量把它拉回当时的入口，触发出发前选择的模组。若落点已被占据，双方各受 4 点伤害。每轮可折返一次，标记在回合结束时消失。\n\n'
           '把近战推远或把炮手推出射程，可以让已经预告的攻击落空。格子上方显示敌方行动。行动按靠近入口到远离入口的顺序结算，同一排按左到右。第四层炉口在敌方行动后喷发。第 7 回合起，矿压每轮上升。\n\n'
           '回合开始获得 3 能量并补至 5 张手牌。结束回合时可保留 1 张牌，护甲在下一回合开始时清空。\n\n'
+          '无尽下潜每五层遇到一位司闸。击败司闸可取得强化卡，并修复 12 点生命后继续下潜。每场战斗都能为裂门过载蓄能。$overloadHelp\n\n'
           '鼠标停在可用目标上可预演，点击目标出牌。触屏先点格子预演，再点一次出牌。1–8 选牌，左右方向键选目标，Enter 确认，E 预演折返，R 保留，空格结束回合，Esc 取消选择。',
         ),
       ),

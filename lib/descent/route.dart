@@ -23,7 +23,7 @@ class _ShaftRouteState extends State<ShaftRoute> {
     final view = widget.campaign.view;
     final lanes = [
       for (var lane = 0; lane < 3; lane++)
-        if (view.row == 6
+        if (view.row == view.sectorRows - 1
             ? lane == 1
             : view.path.isEmpty || (view.path.last - lane).abs() <= 1)
           lane,
@@ -39,7 +39,7 @@ class _ShaftRouteState extends State<ShaftRoute> {
       builder: (context, box) {
         final wide = box.maxWidth > 755;
         final compactHeight = (box.maxHeight - 205).clamp(245.0, 490.0);
-        final encounter = wide
+        final encounter = wide || view.endless
             ? widget.campaign.forecast(DescentCommand.travel, selected)
             : null;
         final map = _RouteMap(
@@ -71,7 +71,18 @@ class _ShaftRouteState extends State<ShaftRoute> {
                   height: 1.35,
                 ),
               ),
-              if (encounter?.phase == DescentPhase.fight) ...[
+              if (encounter?.phase == DescentPhase.fight && view.endless) ...[
+                const SizedBox(height: 8),
+                Text(
+                  terrainInfo(encounter!.terrain).$3,
+                  style: TextStyle(
+                    color: terrainInfo(encounter.terrain).$2,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+              if (wide && encounter?.phase == DescentPhase.fight) ...[
                 const Divider(height: 27),
                 _FormationPreview(encounter!),
               ],
@@ -111,12 +122,12 @@ class _ShaftRouteState extends State<ShaftRoute> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text('下井路线', style: display(wide ? 37 : 25)),
+                          child: Text(
+                            view.endless ? '第 ${view.sector} 井区' : '下井路线',
+                            style: display(wide ? 37 : 25),
+                          ),
                         ),
-                        Text(
-                          '深度 ${view.row + 1} / 7',
-                          style: mono(12, color: copper),
-                        ),
+                        Text(view.depthLabel, style: mono(12, color: copper)),
                       ],
                     ),
                   ),
@@ -198,12 +209,13 @@ class _FormationPreview extends StatelessWidget {
 
   Widget _tile(int cell, DescentEnemy? enemy) {
     final vent = encounter.vents.contains(cell);
+    final tint = encounter.endless ? terrainInfo(encounter.terrain).$2 : copper;
     return Container(
       margin: const EdgeInsets.all(2),
       height: 24,
       decoration: BoxDecoration(
-        color: vent ? copper.withValues(alpha: .15) : soot,
-        border: Border.all(color: vent ? copper : edge),
+        color: vent ? tint.withValues(alpha: .15) : soot,
+        border: Border.all(color: vent ? tint : edge),
         borderRadius: BorderRadius.circular(2),
       ),
       child: enemy == null
@@ -216,8 +228,8 @@ class _FormationPreview extends StatelessWidget {
   }
 }
 
-Offset _stopAt(Size size, int row, int lane) =>
-    Offset(size.width * (.205 + lane * .295), (row + .5) * size.height / 7);
+Offset _stopAt(Size size, int row, int lane, int rows) =>
+    Offset(size.width * (.205 + lane * .295), (row + .5) * size.height / rows);
 
 class _RouteMap extends StatelessWidget {
   const _RouteMap({
@@ -262,13 +274,13 @@ class _RouteMap extends StatelessWidget {
               ),
             ),
             CustomPaint(painter: _RouteLines(view, active)),
-            for (var row = 0; row < 7; row++)
-              for (final lane in row == 6 ? [1] : [0, 1, 2])
+            for (var row = 0; row < view.sectorRows; row++)
+              for (final lane in row == view.sectorRows - 1 ? [1] : [0, 1, 2])
                 Positioned.fromRect(
                   rect: Rect.fromCenter(
-                    center: _stopAt(size, row, lane),
+                    center: _stopAt(size, row, lane, view.sectorRows),
                     width: nodeWidth,
-                    height: math.min(42, size.height / 7 - 4),
+                    height: math.min(42, size.height / view.sectorRows - 4),
                   ),
                   child: _marker(row, lane),
                 ),
@@ -335,7 +347,8 @@ class _RouteLines extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final band = size.height / 7;
+    final rows = view.sectorRows;
+    final band = size.height / rows;
     canvas.drawRect(
       Rect.fromLTWH(0, view.row * band, size.width, band),
       Paint()
@@ -343,7 +356,7 @@ class _RouteLines extends CustomPainter {
           colors: [Color(0x315dc59d), Color(0x2c5dc59d), Color(0x0b5dc59d)],
         ).createShader(Offset.zero & size),
     );
-    for (var row = 1; row < 7; row++) {
+    for (var row = 1; row < rows; row++) {
       final y = row * band;
       canvas.drawLine(
         Offset(15, y),
@@ -351,14 +364,14 @@ class _RouteLines extends CustomPainter {
         Paint()..color = const Color(0x28598474),
       );
     }
-    for (var row = 0; row < 6; row++) {
+    for (var row = 0; row < rows - 1; row++) {
       for (var lane = 0; lane < 3; lane++) {
         for (final to
-            in row == 5
+            in row == rows - 2
                 ? [1]
                 : [0, 1, 2].where((to) => (lane - to).abs() <= 1)) {
-          final start = _stopAt(size, row, lane);
-          final end = _stopAt(size, row + 1, to);
+          final start = _stopAt(size, row, lane, rows);
+          final end = _stopAt(size, row + 1, to, rows);
           final marked =
               row < view.path.length &&
               view.path[row] == lane &&
